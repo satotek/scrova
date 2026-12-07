@@ -38,7 +38,8 @@ iOS はその直後に着手し、Android / Windows は FFI 境界を壊さな�
 - [x] ログイン時自動起動（`SMAppService.mainApp`）
 - [x] 実機での通し確認（Automation 許可ダイアログ、sandbox 下での曲情報の読み取り、実 API への送信）
   - sandbox 下では `current track` を変数に入れると -10004 になるため、毎回 `… of current track` で読む
-- [ ] 配布形態の決定（Developer ID + notarization か Mac App Store か。Apple Events の entitlement が論点）
+- [x] 配布形態の決定: Developer ID + notarization、GitHub Releases で配布（`docs/release.md`）
+  - Apple Developer Program 登録までは ad-hoc 署名で出す
 
 ## Phase 3 — iOS
 
