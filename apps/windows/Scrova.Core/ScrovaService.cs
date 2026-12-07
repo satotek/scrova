@@ -1,0 +1,714 @@
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using uniffi.scrova_core;
+using uniffi.scrova_ffi;
+
+namespace Scrova.Core;
+
+/// <summary>Last.fm sign-in state presented to the Windows UI.</summary>
+public abstract record AccountState
+{
+    public sealed record SignedOut : AccountState;
+
+    /// <summary>
+    /// Browser is showing Last.fm's approval page while Scrova polls for session approval.
+    /// </summary>
+    public sealed record AwaitingApproval(Uri ApprovalUrl) : AccountState;
+
+    public sealed record SignedIn(string Username) : AccountState;
+}
+
+/// <summary>
+/// Coordinates the Rust <see cref="IScrova"/> core, secure session storage, Last.fm
+/// authorization, periodic queue flushing, and network-return recovery.
+/// </summary>
+public sealed class ScrovaService : IDisposable
+{
+    /// <summary>
+    /// Catches scrobbles whose backoff window has elapsed, mirroring macOS AppModel.
+    /// </summary>
+    public static readonly TimeSpan DefaultFlushInterval = TimeSpan.FromMinutes(5);
+
+    private const uint DefaultRecentLimit = 20;
+
+    private readonly IScrova _scrova;
+    private readonly bool _ownsScrova;
+    private readonly ISessionStore _sessionStore;
+    private readonly LastfmCredentials _credentials;
+    private readonly Action<Uri> _openBrowser;
+    private readonly TimeSpan _approvalPollInterval;
+    private readonly TimeSpan _approvalTimeout;
+    private readonly bool _monitorNetwork;
+
+    private readonly object _playbackLock = new();
+    private readonly object _stateLock = new();
+    private readonly SemaphoreSlim _authGate = new(1, 1);
+    private readonly SemaphoreSlim _flushGate = new(1, 1);
+
+    private Timer? _flushTimer;
+    private CancellationTokenSource? _approvalCts;
+    private string? _lastSource;
+    private bool _disposed;
+
+    private AccountState _account = new AccountState.SignedOut();
+    private string? _accountNotice;
+    private string? _lastError;
+    private bool _isSending;
+    private SessionProgress? _currentProgress;
+    private ulong _pendingCount;
+    private ulong _failedCount;
+    private IReadOnlyList<ScrobbleRecord> _recentScrobbles = [];
+
+    public ScrovaService(
+        IScrova scrova,
+        ISessionStore sessionStore,
+        LastfmCredentials credentials,
+        Action<Uri>? openBrowser = null,
+        TimeSpan? flushInterval = null,
+        TimeSpan? approvalPollInterval = null,
+        TimeSpan? approvalTimeout = null,
+        bool ownsScrova = false,
+        bool monitorNetwork = false)
+    {
+        _scrova = scrova ?? throw new ArgumentNullException(nameof(scrova));
+        _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
+        _credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
+        _openBrowser = openBrowser ?? OpenInDefaultBrowser;
+        _ownsScrova = ownsScrova;
+        _approvalPollInterval = approvalPollInterval ?? LastfmApproval.DefaultPollInterval;
+        _approvalTimeout = approvalTimeout ?? LastfmApproval.DefaultTokenLifetime;
+        _monitorNetwork = monitorNetwork;
+
+        RestoreSession();
+        RefreshQueue();
+
+        if (flushInterval is { } interval && interval > TimeSpan.Zero)
+        {
+            _flushTimer = new Timer(_ => _ = FlushAsync(), null, interval, interval);
+        }
+
+        if (_monitorNetwork)
+        {
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+        }
+    }
+
+    public static ScrovaService CreateDefault(
+        LastfmCredentials credentials,
+        ISessionStore sessionStore,
+        string? databasePath = null,
+        Action<Uri>? openBrowser = null,
+        bool enableBackgroundSync = true)
+    {
+        var dbPath = databasePath ?? ScrovaPaths.DatabasePath;
+        var parent = Path.GetDirectoryName(dbPath);
+        if (!string.IsNullOrEmpty(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        var config = new ScrovaConfig(
+            DatabasePath: dbPath,
+            LastfmApiKey: credentials.ApiKey,
+            LastfmSharedSecret: credentials.SharedSecret,
+            LastfmBaseUrl: null);
+
+        var core = new uniffi.scrova_ffi.Scrova(config);
+        var service = new ScrovaService(
+            scrova: core,
+            sessionStore: sessionStore,
+            credentials: credentials,
+            openBrowser: openBrowser,
+            flushInterval: enableBackgroundSync ? DefaultFlushInterval : null,
+            ownsScrova: true,
+            monitorNetwork: enableBackgroundSync);
+
+        if (enableBackgroundSync && service.Account is AccountState.SignedIn)
+        {
+            _ = service.FlushAsync();
+        }
+
+        return service;
+    }
+
+    /// <summary>Raised on any thread whenever account, queue, or playback progress state changes.</summary>
+    public event EventHandler? StateChanged;
+
+    public bool HasCredentials => _credentials.IsConfigured;
+
+    public AccountState Account
+    {
+        get { lock (_stateLock) return _account; }
+    }
+
+    public string? AccountNotice
+    {
+        get { lock (_stateLock) return _accountNotice; }
+    }
+
+    public string? LastError
+    {
+        get { lock (_stateLock) return _lastError; }
+    }
+
+    public bool IsSending
+    {
+        get { lock (_stateLock) return _isSending; }
+    }
+
+    public SessionProgress? CurrentProgress
+    {
+        get { lock (_stateLock) return _currentProgress; }
+    }
+
+    public ulong PendingCount
+    {
+        get { lock (_stateLock) return _pendingCount; }
+    }
+
+    public ulong FailedCount
+    {
+        get { lock (_stateLock) return _failedCount; }
+    }
+
+    public IReadOnlyList<ScrobbleRecord> RecentScrobbles
+    {
+        get { lock (_stateLock) return _recentScrobbles; }
+    }
+
+    // ---- Playback ingestion ----
+
+    public void HandlePlayback(PlaybackObservation observation)
+    {
+        ArgumentNullException.ThrowIfNull(observation);
+        if (_disposed)
+        {
+            return;
+        }
+
+        List<EngineOutput> allOutputs = [];
+        SessionProgress? progress = null;
+        string? error = null;
+
+        lock (_playbackLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                var nextSource = observation.HasTrack ? observation.NormalizedSource : null;
+
+                // Close the previous player's engine session when switching apps or losing
+                // the session so idle time afterwards is never credited to the old track.
+                if (_lastSource is not null && !string.Equals(_lastSource, nextSource, StringComparison.Ordinal))
+                {
+                    var stopEvent = PlaybackObservation
+                        .Empty(observation.ObservedAt, _lastSource)
+                        .ToPlaybackEvent(_lastSource);
+                    allOutputs.AddRange(_scrova.HandlePlaybackEvent(stopEvent));
+                }
+
+                _lastSource = nextSource;
+
+                if (nextSource is not null)
+                {
+                    var playbackEvent = observation.ToPlaybackEvent(nextSource);
+                    allOutputs.AddRange(_scrova.HandlePlaybackEvent(playbackEvent));
+                    progress = _scrova.SessionProgress(nextSource);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                error = DescribeError(ex);
+                Debug.WriteLine($"[Scrova.Core] handle_playback_event failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        bool queuedScrobble = false;
+        foreach (var output in allOutputs)
+        {
+            switch (output)
+            {
+                case EngineOutput.NowPlaying nowPlaying:
+                    if (Account is AccountState.SignedIn)
+                    {
+                        // Last.fm asks clients not to retry Now Playing updates; fire and drop transient errors.
+                        _ = SendNowPlayingAsync(nowPlaying.Track);
+                    }
+                    break;
+
+                case EngineOutput.Scrobble:
+                    queuedScrobble = true;
+                    break;
+            }
+        }
+
+        lock (_stateLock)
+        {
+            _currentProgress = progress;
+            _lastError = error;
+        }
+
+        if (queuedScrobble)
+        {
+            RefreshQueue();
+            _ = FlushAsync();
+        }
+        else
+        {
+            NotifyStateChanged();
+        }
+    }
+
+    private async Task SendNowPlayingAsync(Track track)
+    {
+        try
+        {
+            await _scrova.UpdateNowPlaying(track).ConfigureAwait(false);
+        }
+        catch (ScrovaException.SessionInvalid)
+        {
+            await HandleSessionInvalidAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Debug.WriteLine($"[Scrova.Core] update_now_playing dropped: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    // ---- Last.fm authorization ----
+
+    public async Task StartSignInAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!_credentials.IsConfigured)
+        {
+            lock (_stateLock)
+            {
+                _accountNotice = LastfmCredentials.MissingCredentialsNotice;
+            }
+            NotifyStateChanged();
+            return;
+        }
+
+        CancellationTokenSource cts;
+        await _authGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _approvalCts?.Cancel();
+            _approvalCts?.Dispose();
+            cts = new CancellationTokenSource();
+            _approvalCts = cts;
+
+            lock (_stateLock)
+            {
+                _accountNotice = null;
+            }
+        }
+        finally
+        {
+            _authGate.Release();
+        }
+
+        NotifyStateChanged();
+
+        try
+        {
+            var request = await _scrova.BeginAuthorization().ConfigureAwait(false);
+            cts.Token.ThrowIfCancellationRequested();
+
+            if (!Uri.TryCreate(request.Url, UriKind.Absolute, out var approvalUrl)
+                || (approvalUrl.Scheme != Uri.UriSchemeHttps && approvalUrl.Scheme != Uri.UriSchemeHttp))
+            {
+                lock (_stateLock)
+                {
+                    _account = new AccountState.SignedOut();
+                    _accountNotice = "Last.fm did not return an approval page.";
+                }
+                NotifyStateChanged();
+                return;
+            }
+
+            lock (_stateLock)
+            {
+                _account = new AccountState.AwaitingApproval(approvalUrl);
+            }
+            NotifyStateChanged();
+
+            try
+            {
+                _openBrowser(approvalUrl);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                lock (_stateLock)
+                {
+                    _accountNotice = "Could not open a browser. Open the approval page again once a browser is available.";
+                }
+                NotifyStateChanged();
+                Debug.WriteLine($"[Scrova.Core] failed to open approval URL: {ex.GetType().Name}: {ex.Message}");
+            }
+
+            var account = await LastfmApproval.WaitForSessionAsync(
+                _scrova,
+                request.Token,
+                _approvalPollInterval,
+                _approvalTimeout,
+                cts.Token).ConfigureAwait(false);
+
+            bool committed = false;
+            await _authGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                // Ensure CancelSignIn / SignOut did not supersede this attempt while polling.
+                if (!_disposed && !cts.IsCancellationRequested && ReferenceEquals(_approvalCts, cts))
+                {
+                    _sessionStore.Save(new LastfmSession(account.Username, account.SessionKey));
+                    _scrova.SetSessionKey(account.SessionKey);
+                    lock (_stateLock)
+                    {
+                        _account = new AccountState.SignedIn(account.Username);
+                        _accountNotice = null;
+                    }
+                    _approvalCts = null;
+                    committed = true;
+                }
+            }
+            finally
+            {
+                _authGate.Release();
+            }
+
+            if (committed)
+            {
+                NotifyStateChanged();
+                await FlushAsync().ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // CancelSignIn / SignOut / Dispose already reset state.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            await _authGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (ReferenceEquals(_approvalCts, cts))
+                {
+                    _approvalCts = null;
+                }
+            }
+            finally
+            {
+                _authGate.Release();
+            }
+
+            lock (_stateLock)
+            {
+                _account = new AccountState.SignedOut();
+                _accountNotice = DescribeError(ex);
+            }
+            NotifyStateChanged();
+        }
+        finally
+        {
+            cts.Dispose();
+        }
+    }
+
+    public void ReopenApprovalPage()
+    {
+        if (Account is AccountState.AwaitingApproval awaiting)
+        {
+            try
+            {
+                _openBrowser(awaiting.ApprovalUrl);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                lock (_stateLock)
+                {
+                    _accountNotice = "Could not open a browser.";
+                }
+                NotifyStateChanged();
+            }
+        }
+    }
+
+    public void CancelSignIn()
+    {
+        _authGate.Wait();
+        try
+        {
+            _approvalCts?.Cancel();
+            _approvalCts = null;
+            lock (_stateLock)
+            {
+                if (_account is AccountState.AwaitingApproval)
+                {
+                    _account = new AccountState.SignedOut();
+                }
+                _accountNotice = null;
+            }
+        }
+        finally
+        {
+            _authGate.Release();
+        }
+
+        NotifyStateChanged();
+    }
+
+    public void SignOut()
+    {
+        _authGate.Wait();
+        try
+        {
+            _approvalCts?.Cancel();
+            _approvalCts = null;
+            _sessionStore.Clear();
+            _scrova.SetSessionKey(null);
+            lock (_stateLock)
+            {
+                _account = new AccountState.SignedOut();
+                _accountNotice = null;
+            }
+        }
+        finally
+        {
+            _authGate.Release();
+        }
+
+        NotifyStateChanged();
+    }
+
+    // ---- Queue & flushing ----
+
+    public async Task<FlushReport?> FlushAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed || Account is not AccountState.SignedIn)
+        {
+            return null;
+        }
+
+        // Non-blocking try-enter mirrors macOS AppModel's `!isSending` guard so overlapping
+        // triggers (timer + scrobble + manual button) collapse cleanly.
+        if (!await _flushGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        lock (_stateLock)
+        {
+            _isSending = true;
+        }
+        NotifyStateChanged();
+
+        try
+        {
+            if (_disposed || Account is not AccountState.SignedIn)
+            {
+                return null;
+            }
+
+            var report = await _scrova.Flush().ConfigureAwait(false);
+            lock (_stateLock)
+            {
+                _accountNotice = null;
+            }
+            return report;
+        }
+        catch (ScrovaException.SessionInvalid)
+        {
+            await HandleSessionInvalidAsync().ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            lock (_stateLock)
+            {
+                _accountNotice = DescribeError(ex);
+            }
+            return null;
+        }
+        finally
+        {
+            lock (_stateLock)
+            {
+                _isSending = false;
+            }
+            RefreshQueue();
+            _flushGate.Release();
+        }
+    }
+
+    public async Task<uint> RetryFailedAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed)
+        {
+            return 0;
+        }
+
+        uint retried;
+        try
+        {
+            retried = _scrova.RetryFailed();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            lock (_stateLock)
+            {
+                _accountNotice = DescribeError(ex);
+            }
+            NotifyStateChanged();
+            return 0;
+        }
+
+        RefreshQueue();
+        if (retried > 0 && Account is AccountState.SignedIn)
+        {
+            await FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return retried;
+    }
+
+    public void RefreshQueue()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            var pending = _scrova.PendingCount();
+            var failed = _scrova.FailedCount();
+            var recent = _scrova.RecentScrobbles(DefaultRecentLimit);
+
+            lock (_stateLock)
+            {
+                _pendingCount = pending;
+                _failedCount = failed;
+                _recentScrobbles = recent;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Debug.WriteLine($"[Scrova.Core] queue refresh failed: {ex.GetType().Name}: {ex.Message}");
+        }
+
+        NotifyStateChanged();
+    }
+
+    public static string DescribeError(Exception error) =>
+        error switch
+        {
+            ScrovaException.Network => "Last.fm is unreachable. Scrobbles stay queued.",
+            ScrovaException.ApiKeySuspended => "Last.fm has suspended this build's API key.",
+            ScrovaException.NotSignedIn => "Sign in to Last.fm to send scrobbles.",
+            ScrovaException.SessionInvalid => "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.",
+            ScrovaException.Lastfm lastfm => $"Last.fm error {lastfm.code}: {lastfm.detail}",
+            LastfmApprovalExpiredException expired => expired.Message,
+            _ => error.Message,
+        };
+
+    // ---- Private helpers ----
+
+    private void RestoreSession()
+    {
+        var session = _sessionStore.Load();
+        if (session is null)
+        {
+            return;
+        }
+
+        _scrova.SetSessionKey(session.SessionKey);
+        lock (_stateLock)
+        {
+            _account = new AccountState.SignedIn(session.Username);
+        }
+    }
+
+    private async Task HandleSessionInvalidAsync()
+    {
+        await _authGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _approvalCts?.Cancel();
+            _approvalCts = null;
+            _sessionStore.Clear();
+            _scrova.SetSessionKey(null);
+            lock (_stateLock)
+            {
+                _account = new AccountState.SignedOut();
+                _accountNotice = "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.";
+            }
+        }
+        finally
+        {
+            _authGate.Release();
+        }
+
+        NotifyStateChanged();
+    }
+
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+    {
+        if (e.IsAvailable && !_disposed && Account is AccountState.SignedIn && PendingCount > 0)
+        {
+            _ = FlushAsync();
+        }
+    }
+
+    private void NotifyStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
+
+    private static void OpenInDefaultBrowser(Uri uri)
+    {
+        Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        if (_monitorNetwork)
+        {
+            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+        }
+
+        _flushTimer?.Dispose();
+        _flushTimer = null;
+
+        _approvalCts?.Cancel();
+        _approvalCts?.Dispose();
+        _approvalCts = null;
+
+        if (_ownsScrova && _scrova is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+
+        _authGate.Dispose();
+        _flushGate.Dispose();
+        StateChanged = null;
+    }
+}

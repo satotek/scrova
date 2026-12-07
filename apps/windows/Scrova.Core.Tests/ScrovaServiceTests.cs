@@ -1,0 +1,308 @@
+using uniffi.scrova_core;
+using uniffi.scrova_ffi;
+using Xunit;
+
+namespace Scrova.Core.Tests;
+
+public sealed class ScrovaServiceTests : IDisposable
+{
+    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"scrova-svc-test-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    private string NewDatabasePath()
+    {
+        Directory.CreateDirectory(_tempDir);
+        return Path.Combine(_tempDir, $"{Guid.NewGuid():N}.sqlite");
+    }
+
+    [Fact]
+    public void ServiceQueuesScrobbleViaRealRustCoreWithoutNetwork()
+    {
+        var store = new InMemorySessionStore();
+        using var service = ScrovaService.CreateDefault(
+            LastfmCredentials.Empty,
+            store,
+            databasePath: NewDatabasePath(),
+            enableBackgroundSync: false);
+
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
+        for (var seconds = 0; seconds <= 105; seconds += 5)
+        {
+            service.HandlePlayback(new PlaybackObservation(
+                HasTrack: true,
+                Title: "Blue in Green",
+                Artist: "Miles Davis",
+                Album: "Kind of Blue",
+                AlbumArtist: "Miles Davis",
+                SourceAppId: "Spotify.exe",
+                State: PlaybackState.Playing,
+                Position: TimeSpan.FromSeconds(seconds),
+                Duration: TimeSpan.FromSeconds(200),
+                ObservedAt: start.AddSeconds(seconds)));
+        }
+
+        Assert.Equal(1UL, service.PendingCount);
+        Assert.Equal(0UL, service.FailedCount);
+        Assert.NotNull(service.CurrentProgress);
+        Assert.True(service.CurrentProgress!.Scrobbled);
+
+        var recent = Assert.Single(service.RecentScrobbles);
+        Assert.Equal("Blue in Green", recent.Track.Title);
+        Assert.Equal("Miles Davis", recent.Track.Artist);
+        Assert.IsType<DeliveryStatus.Pending>(recent.Status);
+
+        // Losing the session clears current progress and closes the engine session cleanly.
+        service.HandlePlayback(PlaybackObservation.Empty(start.AddSeconds(110)));
+        Assert.Null(service.CurrentProgress);
+        Assert.Equal(1UL, service.PendingCount);
+    }
+
+    [Fact]
+    public void ServiceRestoresAndClearsPersistedSession()
+    {
+        var store = new InMemorySessionStore(new LastfmSession("alice", "sk-initial"));
+        var dbPath = NewDatabasePath();
+        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(dbPath, "key", "secret"));
+        using var service = new ScrovaService(
+            core,
+            store,
+            new LastfmCredentials("key", "secret"));
+
+        var signedIn = Assert.IsType<AccountState.SignedIn>(service.Account);
+        Assert.Equal("alice", signedIn.Username);
+        Assert.True(core.IsSignedIn());
+
+        service.SignOut();
+
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+        Assert.Null(store.Load());
+        Assert.False(core.IsSignedIn());
+    }
+
+    [Fact]
+    public async Task SignInWithoutCredentialsSetsNoticeAndStaysSignedOut()
+    {
+        var fake = new FakeScrova();
+        var store = new InMemorySessionStore();
+        using var service = new ScrovaService(fake, store, LastfmCredentials.Empty);
+
+        await service.StartSignInAsync();
+
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+        Assert.Equal(LastfmCredentials.MissingCredentialsNotice, service.AccountNotice);
+        Assert.Equal(0, fake.BeginAuthorizationCalls);
+    }
+
+    [Fact]
+    public async Task SignInPollsThroughPendingAndNetworkThenPersistsAndFlushes()
+    {
+        var fake = new FakeScrova();
+        fake.CompleteResults.Enqueue(() => throw new ScrovaException.AuthorizationPending());
+        fake.CompleteResults.Enqueue(() => throw new ScrovaException.Network("offline"));
+        fake.CompleteResults.Enqueue(() => new LastfmAccount("bob", "sk-approved", false));
+
+        var store = new InMemorySessionStore();
+        Uri? openedUrl = null;
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new LastfmCredentials("key", "secret"),
+            openBrowser: uri => openedUrl = uri,
+            approvalPollInterval: TimeSpan.FromMilliseconds(5),
+            approvalTimeout: TimeSpan.FromSeconds(5));
+
+        await service.StartSignInAsync();
+
+        Assert.Equal(new Uri("https://www.last.fm/api/auth/?api_key=key&token=tok-1"), openedUrl);
+        var signedIn = Assert.IsType<AccountState.SignedIn>(service.Account);
+        Assert.Equal("bob", signedIn.Username);
+        Assert.Null(service.AccountNotice);
+        Assert.Equal(new LastfmSession("bob", "sk-approved"), store.Load());
+        Assert.Equal("sk-approved", fake.SessionKey);
+        Assert.Equal(1, fake.FlushCalls);
+    }
+
+    [Fact]
+    public async Task FlushWithInvalidSessionSignsOutAndKeepsNotice()
+    {
+        var fake = new FakeScrova
+        {
+            OnFlush = () => throw new ScrovaException.SessionInvalid(),
+        };
+        var store = new InMemorySessionStore(new LastfmSession("alice", "sk-revoked"));
+        using var service = new ScrovaService(fake, store, new LastfmCredentials("key", "secret"));
+
+        await service.FlushAsync();
+
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+        Assert.Null(store.Load());
+        Assert.Null(fake.SessionKey);
+        Assert.Contains("Sign in again", service.AccountNotice);
+    }
+
+    [Fact]
+    public async Task RetryFailedRequeuesAndFlushesWhenSignedIn()
+    {
+        var fake = new FakeScrova { RetryFailedResult = 2 };
+        var store = new InMemorySessionStore(new LastfmSession("alice", "sk-valid"));
+        using var service = new ScrovaService(fake, store, new LastfmCredentials("key", "secret"));
+
+        var count = await service.RetryFailedAsync();
+
+        Assert.Equal(2u, count);
+        Assert.Equal(1, fake.RetryFailedCalls);
+        Assert.Equal(1, fake.FlushCalls);
+    }
+
+    [Fact]
+    public async Task CancelSignInAbortsPollingAndReturnsToSignedOut()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fake = new FakeScrova
+        {
+            OnCompleteAuthorization = _ =>
+            {
+                started.TrySetResult();
+                throw new ScrovaException.AuthorizationPending();
+            },
+        };
+        var store = new InMemorySessionStore();
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new LastfmCredentials("key", "secret"),
+            openBrowser: _ => { },
+            approvalPollInterval: TimeSpan.FromSeconds(10),
+            approvalTimeout: TimeSpan.FromMinutes(5));
+
+        var signInTask = service.StartSignInAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsType<AccountState.AwaitingApproval>(service.Account);
+
+        service.CancelSignIn();
+        await signInTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+        Assert.Null(service.AccountNotice);
+        Assert.Null(store.Load());
+    }
+
+    [Fact]
+    public void SwitchingSourceAppClosesPreviousEngineSession()
+    {
+        var fake = new FakeScrova();
+        var store = new InMemorySessionStore();
+        using var service = new ScrovaService(fake, store, LastfmCredentials.Empty);
+
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
+        service.HandlePlayback(new PlaybackObservation(
+            true, "Track A", "Artist A", null, null, "Spotify.exe",
+            PlaybackState.Playing, TimeSpan.Zero, TimeSpan.FromSeconds(200), t0));
+
+        service.HandlePlayback(new PlaybackObservation(
+            true, "Track B", "Artist B", null, null, "AppleMusic",
+            PlaybackState.Playing, TimeSpan.Zero, TimeSpan.FromSeconds(180), t0.AddSeconds(10)));
+
+        Assert.Equal(3, fake.ObservedEvents.Count);
+        Assert.Equal("Spotify.exe", fake.ObservedEvents[0].Source);
+        Assert.Equal(PlaybackState.Playing, fake.ObservedEvents[0].State);
+        Assert.Equal("Spotify.exe", fake.ObservedEvents[1].Source);
+        Assert.Equal(PlaybackState.Stopped, fake.ObservedEvents[1].State);
+        Assert.Null(fake.ObservedEvents[1].Track);
+        Assert.Equal("AppleMusic", fake.ObservedEvents[2].Source);
+        Assert.Equal(PlaybackState.Playing, fake.ObservedEvents[2].State);
+    }
+
+    [Fact]
+    public void SecretsAreRedactedInToString()
+    {
+        var creds = new LastfmCredentials("api-key-val", "super-secret-val");
+        var session = new LastfmSession("alice", "session-secret-val");
+
+        Assert.DoesNotContain("super-secret-val", creds.ToString());
+        Assert.DoesNotContain("session-secret-val", session.ToString());
+        Assert.Contains("alice", session.ToString());
+    }
+
+    [Fact]
+    public void StartupCommandQuotesExecutablePathAndRequestsMinimizedLaunch()
+    {
+        var cmd = StartupRegistration.FormatRunCommand(@"C:\Program Files\Scrova\Scrova.exe");
+        Assert.Equal("\"C:\\Program Files\\Scrova\\Scrova.exe\" --minimized", cmd);
+        Assert.True(StartupRegistration.HasMinimizedArgument(["Scrova.exe", "--minimized"]));
+        Assert.False(StartupRegistration.HasMinimizedArgument(["Scrova.exe"]));
+    }
+
+    private sealed class FakeScrova : IScrova
+    {
+        public string? SessionKey { get; private set; }
+        public int BeginAuthorizationCalls { get; private set; }
+        public int FlushCalls { get; private set; }
+        public int RetryFailedCalls { get; private set; }
+        public uint RetryFailedResult { get; set; }
+        public Queue<Func<LastfmAccount>> CompleteResults { get; } = new();
+        public Func<string, LastfmAccount>? OnCompleteAuthorization { get; set; }
+        public Func<FlushReport>? OnFlush { get; set; }
+        public List<PlaybackEvent> ObservedEvents { get; } = [];
+
+        public Task<AuthRequest> BeginAuthorization()
+        {
+            BeginAuthorizationCalls++;
+            return Task.FromResult(new AuthRequest("tok-1", "https://www.last.fm/api/auth/?api_key=key&token=tok-1"));
+        }
+
+        public Task<LastfmAccount> CompleteAuthorization(string token)
+        {
+            if (OnCompleteAuthorization is not null)
+            {
+                return Task.FromResult(OnCompleteAuthorization(token));
+            }
+
+            var next = CompleteResults.Dequeue();
+            return Task.FromResult(next());
+        }
+
+        public ulong FailedCount() => 0;
+
+        public Task<FlushReport> Flush()
+        {
+            FlushCalls++;
+            if (OnFlush is not null)
+            {
+                return Task.FromResult(OnFlush());
+            }
+
+            return Task.FromResult(new FlushReport(0, 0, 0, 0, 0));
+        }
+
+        public EngineOutput[] HandlePlaybackEvent(PlaybackEvent @event)
+        {
+            ObservedEvents.Add(@event);
+            return [];
+        }
+        public bool IsSignedIn() => SessionKey is not null;
+        public DateTime? LibraryScannedAt(string source) => null;
+        public ulong PendingCount() => 0;
+        public ScrobbleRecord[] RecentScrobbles(uint limit) => [];
+        public RecoveryReport RecoverLibraryHistory(string source, LibraryItem[] items) => new(false, 0, 0);
+        public RecoveryReport RecoverRecentlyPlayed(string source, Track[] items, Track? nowPlaying, TimeSpan? nowPlayingPosition, bool nowPlayingIsPlaying) => new(false, 0, 0);
+
+        public uint RetryFailed()
+        {
+            RetryFailedCalls++;
+            return RetryFailedResult;
+        }
+
+        public HistoryPage ScrobbleHistory(uint limit, HistoryCursor? before) => new([], null);
+        public SessionProgress? SessionProgress(string source) => null;
+        public void SetSessionKey(string? sessionKey) => SessionKey = sessionKey;
+        public Task UpdateNowPlaying(Track track) => Task.CompletedTask;
+    }
+}

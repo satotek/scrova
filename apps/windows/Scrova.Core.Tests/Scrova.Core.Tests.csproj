@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Scrova.Core.Tests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\..'))</RepoRoot>
+    <NativeLibName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libscrova_ffi.dylib</NativeLibName>
+    <NativeLibName Condition="$([MSBuild]::IsOSPlatform('Linux'))">libscrova_ffi.so</NativeLibName>
+    <NativeLibName Condition="$([MSBuild]::IsOSPlatform('Windows'))">scrova_ffi.dll</NativeLibName>
+    <NativeLibDebugPath>$(RepoRoot)/target/debug/$(NativeLibName)</NativeLibDebugPath>
+    <NativeLibReleasePath>$(RepoRoot)/target/release/$(NativeLibName)</NativeLibReleasePath>
+    <NativeLibSourcePath Condition="Exists('$(NativeLibDebugPath)')">$(NativeLibDebugPath)</NativeLibSourcePath>
+    <NativeLibSourcePath Condition="'$(NativeLibSourcePath)' == '' And Exists('$(NativeLibReleasePath)')">$(NativeLibReleasePath)</NativeLibSourcePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Scrova.Core\Scrova.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Copy the host-built scrova_ffi shared library next to the test assembly so DllImport/LibraryImport
+       resolves "scrova_ffi" on macOS/Linux/Windows without LD_LIBRARY_PATH/DYLD_LIBRARY_PATH hacks. -->
+  <ItemGroup Condition="'$(NativeLibSourcePath)' != ''">
+    <None Include="$(NativeLibSourcePath)" Link="$(NativeLibName)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="CheckNativeLibraryForTests" BeforeTargets="BeforeBuild">
+    <Error
+      Condition="'$(NativeLibSourcePath)' == ''"
+      Text="Native scrova_ffi library ($(NativeLibName)) not found under $(RepoRoot)/target/{debug,release}. Run scripts/build-windows-bindings.sh --debug first." />
+  </Target>
+
+</Project>

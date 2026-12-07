@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Scrova.Core</RootNamespace>
+    <AssemblyName>Scrova.Core</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- UniFFI's generated C# bindings use LibraryImport/unsafe interop helpers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Official DPAPI package; builds cross-platform and encrypts with CurrentUser scope on Windows. -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+
+  <!-- The generated bindings are produced outside dotnet by scripts/build-windows-bindings.{sh,ps1}.
+       Fail early with a clear pointer if generation has not been run yet. -->
+  <Target Name="CheckUniffiBindings" BeforeTargets="BeforeBuild">
+    <Error
+      Condition="!Exists('$(MSBuildProjectDirectory)\Generated\scrova_ffi.cs') Or !Exists('$(MSBuildProjectDirectory)\Generated\scrova_core.cs')"
+      Text="UniFFI C# bindings are missing from $(MSBuildProjectDirectory)\Generated. Run scripts/build-windows-bindings.sh (macOS/Linux) or scripts\build-windows-bindings.ps1 (Windows) from the repository root, then rebuild." />
+  </Target>
+
+</Project>
