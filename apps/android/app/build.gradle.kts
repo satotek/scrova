@@ -17,6 +17,28 @@ val localProperties = Properties().apply {
 }
 fun lastfmProperty(name: String): String = localProperties.getProperty("lastfm.$name", "")
 
+// CI overrides the version from the pushed tag; local builds keep these
+// defaults so no Gradle property is required.
+fun buildProperty(name: String, default: String): String =
+    (findProperty(name) as String?)?.takeIf { it.isNotBlank() } ?: default
+
+// The release key can come from -P properties or environment variables, so the
+// same file serves local signed builds and the release workflow.
+fun signingProperty(property: String, environment: String): String? =
+    (findProperty(property) as String?)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(environment)?.takeIf { it.isNotBlank() }
+
+val releaseKeystorePath = signingProperty("keystorePath", "ANDROID_KEYSTORE_PATH")
+val releaseKeystorePassword = signingProperty("keystorePassword", "ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingProperty("keyAlias", "ANDROID_KEY_ALIAS")
+val releaseKeyPassword = signingProperty("keyPassword", "ANDROID_KEY_PASSWORD")
+val hasReleaseSigning =
+    releaseKeystorePath != null &&
+        releaseKeystorePassword != null &&
+        releaseKeyAlias != null &&
+        releaseKeyPassword != null &&
+        file(releaseKeystorePath).isFile
+
 android {
     namespace = "dev.satotek.scrova"
 
@@ -30,8 +52,8 @@ android {
         applicationId = "dev.satotek.scrova.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = buildProperty("versionCode", "1").toInt()
+        versionName = buildProperty("versionName", "0.1.0")
 
         // scripts/build-android.sh produces these two ABIs; packaging others
         // would advertise support without the matching Rust library.
@@ -43,8 +65,32 @@ android {
         buildConfigField("String", "LASTFM_SHARED_SECRET", "\"${lastfmProperty("sharedSecret")}\"")
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Without an upload key the release still has to produce an
+            // installable APK, so fall back to the debug key. Those installs
+            // can never be upgraded to a real-key build; the release workflow
+            // states this in its summary and draft release notes.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn(
+                    "No release keystore configured; signing release with the debug key. " +
+                        "See docs/release.md before publishing this artifact.",
+                )
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
