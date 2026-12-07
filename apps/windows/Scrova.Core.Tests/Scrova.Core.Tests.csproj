@@ -12,8 +12,13 @@
     <NativeLibName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libscrova_ffi.dylib</NativeLibName>
     <NativeLibName Condition="$([MSBuild]::IsOSPlatform('Linux'))">libscrova_ffi.so</NativeLibName>
     <NativeLibName Condition="$([MSBuild]::IsOSPlatform('Windows'))">scrova_ffi.dll</NativeLibName>
-    <NativeLibDebugPath>$(RepoRoot)/target/debug/$(NativeLibName)</NativeLibDebugPath>
-    <NativeLibReleasePath>$(RepoRoot)/target/release/$(NativeLibName)</NativeLibReleasePath>
+    <!-- Windows cargo builds pass an explicit target, so the cdylib lands under target/<triple>/<profile> instead of target/<profile>. -->
+    <NativeLibRustTarget Condition="'$(NETCoreSdkRuntimeIdentifier)' == 'win-arm64'">aarch64-pc-windows-msvc</NativeLibRustTarget>
+    <NativeLibRustTarget Condition="'$(NativeLibRustTarget)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">x86_64-pc-windows-msvc</NativeLibRustTarget>
+    <NativeLibDebugPath Condition="'$(NativeLibRustTarget)' != ''">$(RepoRoot)/target/$(NativeLibRustTarget)/debug/$(NativeLibName)</NativeLibDebugPath>
+    <NativeLibDebugPath Condition="'$(NativeLibDebugPath)' == ''">$(RepoRoot)/target/debug/$(NativeLibName)</NativeLibDebugPath>
+    <NativeLibReleasePath Condition="'$(NativeLibRustTarget)' != ''">$(RepoRoot)/target/$(NativeLibRustTarget)/release/$(NativeLibName)</NativeLibReleasePath>
+    <NativeLibReleasePath Condition="'$(NativeLibReleasePath)' == ''">$(RepoRoot)/target/release/$(NativeLibName)</NativeLibReleasePath>
     <NativeLibSourcePath Condition="Exists('$(NativeLibDebugPath)')">$(NativeLibDebugPath)</NativeLibSourcePath>
     <NativeLibSourcePath Condition="'$(NativeLibSourcePath)' == '' And Exists('$(NativeLibReleasePath)')">$(NativeLibReleasePath)</NativeLibSourcePath>
   </PropertyGroup>
@@ -37,7 +42,7 @@
   <Target Name="CheckNativeLibraryForTests" BeforeTargets="BeforeBuild">
     <Error
       Condition="'$(NativeLibSourcePath)' == ''"
-      Text="Native scrova_ffi library ($(NativeLibName)) not found under $(RepoRoot)/target/{debug,release}. Run scripts/build-windows-bindings.sh --debug first." />
+      Text="Native scrova_ffi library ($(NativeLibName)) not found at $(NativeLibDebugPath) or $(NativeLibReleasePath). Run scripts/build-windows-bindings.sh --debug (macOS/Linux) or scripts\build-windows-bindings.ps1 -Debug (Windows) first." />
   </Target>
 
 </Project>
