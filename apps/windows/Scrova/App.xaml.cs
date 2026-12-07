@@ -1,10 +1,11 @@
 using Microsoft.UI.Xaml;
+using Scrova.Core;
 
 namespace Scrova;
 
 public partial class App : Application
 {
-    private Window? _window;
+    private MainWindow? _window;
 
     public App()
     {
@@ -13,7 +14,14 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var startMinimized = StartupRegistration.HasMinimizedArgument(Environment.GetCommandLineArgs());
         _window = new MainWindow();
-        _window.Activate();
+
+        // When started via the HKCU Run entry (--minimized), keep the window hidden so
+        // Scrova runs quietly in the system tray until the user opens it.
+        if (!startMinimized)
+        {
+            _window.Activate();
+        }
     }
 }

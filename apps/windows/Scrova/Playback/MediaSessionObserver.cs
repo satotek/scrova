@@ -56,7 +56,7 @@ public sealed class MediaSessionObserver : IDisposable
     // Its artwork array is reused by every timeline tick, so those snapshots compare by reference.
     private MediaInfo _media;
 
-    private readonly record struct MediaInfo(string? Title, string? Artist, string? Album, byte[]? Artwork);
+    private readonly record struct MediaInfo(string? Title, string? Artist, string? Album, string? AlbumArtist, byte[]? Artwork);
 
     public MediaSessionObserver()
     {
@@ -321,10 +321,12 @@ public sealed class MediaSessionObserver : IDisposable
             artwork = previousArtwork;
         }
 
+        var albumArtist = NullIfBlank(props.AlbumArtist);
         return new MediaInfo(
             title,
-            NullIfBlank(props.Artist) ?? NullIfBlank(props.AlbumArtist),
+            NullIfBlank(props.Artist) ?? albumArtist,
             NullIfBlank(props.AlbumTitle),
+            albumArtist,
             artwork);
     }
 
@@ -402,7 +404,8 @@ public sealed class MediaSessionObserver : IDisposable
             state,
             position,
             duration,
-            media.Title is null ? null : media.Artwork);
+            media.Title is null ? null : media.Artwork,
+            media.AlbumArtist);
     }
 
     private static (TimeSpan? Position, TimeSpan? Duration) ReadTimeline(

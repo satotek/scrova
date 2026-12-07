@@ -23,6 +23,7 @@ public enum PlaybackState
 /// <param name="Position">Position from the start of the track, when the app reports a timeline.</param>
 /// <param name="Duration">Track length, when the app reports a timeline.</param>
 /// <param name="Artwork">Encoded cover image (PNG, JPEG, ...) from the session thumbnail, or null.</param>
+/// <param name="AlbumArtist">Album artist reported by the session, when distinct from the track artist.</param>
 public sealed record MediaSessionSnapshot(
     bool HasSession,
     string? Title,
@@ -32,7 +33,8 @@ public sealed record MediaSessionSnapshot(
     PlaybackState State,
     TimeSpan? Position,
     TimeSpan? Duration,
-    byte[]? Artwork)
+    byte[]? Artwork,
+    string? AlbumArtist = null)
 {
     public static MediaSessionSnapshot Empty { get; } =
         new(false, null, null, null, null, PlaybackState.Stopped, null, null, null);
@@ -46,6 +48,7 @@ public sealed record MediaSessionSnapshot(
         && Title == other.Title
         && Artist == other.Artist
         && Album == other.Album
+        && AlbumArtist == other.AlbumArtist
         && SourceAppId == other.SourceAppId
         && State == other.State
         && Position == other.Position
@@ -53,7 +56,15 @@ public sealed record MediaSessionSnapshot(
         && SameArtwork(Artwork, other.Artwork);
 
     public override int GetHashCode() =>
-        HashCode.Combine(HasSession, Title, Artist, Album, SourceAppId, State, HashCode.Combine(Position, Duration), Artwork?.Length);
+        HashCode.Combine(
+            HasSession,
+            Title,
+            Artist,
+            Album,
+            AlbumArtist,
+            SourceAppId,
+            HashCode.Combine(State, Position, Duration),
+            Artwork?.Length);
 
     /// <summary>
     /// Byte-wise comparison. The observer reuses the same array across timeline ticks,

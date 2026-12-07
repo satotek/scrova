@@ -1,15 +1,222 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Scrova.Core;
 
 namespace Scrova;
 
-/// <summary>Placeholder settings window. Opened from the main window's footer.</summary>
+/// <summary>Settings window for Last.fm sign-in, send queue controls, and startup registration.</summary>
 public sealed partial class SettingsWindow : Window
 {
-    public SettingsWindow()
+    private readonly ScrovaService? _service;
+    private readonly string? _setupFailure;
+    private bool _updatingStartupToggle;
+
+    public SettingsWindow(ScrovaService? service, string? setupFailure)
     {
+        _service = service;
+        _setupFailure = setupFailure;
+
         InitializeComponent();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(440, 400));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(480, 560));
         TitleBarTheming.Attach(this);
+
+        if (_service is not null)
+        {
+            _service.StateChanged += OnServiceStateChanged;
+        }
+
+        Closed += (_, _) =>
+        {
+            if (_service is not null)
+            {
+                _service.StateChanged -= OnServiceStateChanged;
+            }
+        };
+
+        RefreshStartupToggle();
+        Render();
+    }
+
+    private void OnServiceStateChanged(object? sender, EventArgs e) =>
+        DispatcherQueue.TryEnqueue(Render);
+
+    private void Render()
+    {
+        if (_service is null)
+        {
+            SignedOutPanel.Visibility = Visibility.Visible;
+            AwaitingApprovalPanel.Visibility = Visibility.Collapsed;
+            SignedInPanel.Visibility = Visibility.Collapsed;
+            SignInButton.IsEnabled = false;
+            SendNowButton.IsEnabled = false;
+            RetryFailedButton.Visibility = Visibility.Collapsed;
+            ShowAccountNotice(_setupFailure, InfoBarSeverity.Error);
+            return;
+        }
+
+        switch (_service.Account)
+        {
+            case AccountState.SignedOut:
+                SignedOutPanel.Visibility = Visibility.Visible;
+                AwaitingApprovalPanel.Visibility = Visibility.Collapsed;
+                SignedInPanel.Visibility = Visibility.Collapsed;
+                SignInButton.IsEnabled = _service.HasCredentials;
+                break;
+
+            case AccountState.AwaitingApproval:
+                SignedOutPanel.Visibility = Visibility.Collapsed;
+                AwaitingApprovalPanel.Visibility = Visibility.Visible;
+                SignedInPanel.Visibility = Visibility.Collapsed;
+                break;
+
+            case AccountState.SignedIn signedIn:
+                SignedOutPanel.Visibility = Visibility.Collapsed;
+                AwaitingApprovalPanel.Visibility = Visibility.Collapsed;
+                SignedInPanel.Visibility = Visibility.Visible;
+                UsernameText.Text = signedIn.Username;
+                ProfileLink.NavigateUri = new Uri($"https://www.last.fm/user/{Uri.EscapeDataString(signedIn.Username)}");
+                break;
+        }
+
+        PendingCountText.Text = $"Waiting to send: {_service.PendingCount}";
+        if (_service.FailedCount > 0)
+        {
+            FailedCountText.Text = $"Failed to send: {_service.FailedCount}";
+            FailedCountText.Visibility = Visibility.Visible;
+            RetryFailedButton.Visibility = Visibility.Visible;
+            RetryFailedButton.IsEnabled = !_service.IsSending;
+        }
+        else
+        {
+            FailedCountText.Visibility = Visibility.Collapsed;
+            RetryFailedButton.Visibility = Visibility.Collapsed;
+        }
+
+        SendNowButton.IsEnabled = _service.Account is AccountState.SignedIn
+            && !_service.IsSending
+            && _service.PendingCount > 0;
+
+        if (_service.AccountNotice is not null)
+        {
+            ShowAccountNotice(_service.AccountNotice, InfoBarSeverity.Warning);
+        }
+        else if (_service.Account is AccountState.SignedOut && !_service.HasCredentials)
+        {
+            ShowAccountNotice(LastfmCredentials.MissingCredentialsNotice, InfoBarSeverity.Informational);
+        }
+        else
+        {
+            ShowAccountNotice(null, InfoBarSeverity.Informational);
+        }
+    }
+
+    private void ShowAccountNotice(string? message, InfoBarSeverity severity)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            AccountNoticeBar.IsOpen = false;
+            AccountNoticeBar.Message = "";
+            return;
+        }
+
+        AccountNoticeBar.Severity = severity;
+        AccountNoticeBar.Message = message;
+        AccountNoticeBar.IsOpen = true;
+    }
+
+    private void RefreshStartupToggle()
+    {
+        _updatingStartupToggle = true;
+        try
+        {
+            StartupToggle.IsOn = StartupRegistration.IsEnabled();
+        }
+        finally
+        {
+            _updatingStartupToggle = false;
+        }
+    }
+
+    // ---- Handlers ----
+
+    private void OnSignInClick(object sender, RoutedEventArgs e)
+    {
+        if (_service is not null)
+        {
+            _ = _service.StartSignInAsync();
+        }
+    }
+
+    private void OnReopenApprovalClick(object sender, RoutedEventArgs e) =>
+        _service?.ReopenApprovalPage();
+
+    private void OnCancelSignInClick(object sender, RoutedEventArgs e) =>
+        _service?.CancelSignIn();
+
+    private async void OnSignOutClick(object sender, RoutedEventArgs e)
+    {
+        if (_service is null)
+        {
+            return;
+        }
+
+        if (Content?.XamlRoot is not { } xamlRoot)
+        {
+            _service.SignOut();
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Sign out of Last.fm?",
+            Content = "Scrobbles that are waiting to send stay on this device.",
+            PrimaryButtonText = "Sign out",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = xamlRoot,
+        };
+
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        {
+            _service.SignOut();
+        }
+    }
+
+    private void OnSendNowClick(object sender, RoutedEventArgs e)
+    {
+        if (_service is not null)
+        {
+            _ = _service.FlushAsync();
+        }
+    }
+
+    private void OnRetryFailedClick(object sender, RoutedEventArgs e)
+    {
+        if (_service is not null)
+        {
+            _ = _service.RetryFailedAsync();
+        }
+    }
+
+    private void OnStartupToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updatingStartupToggle)
+        {
+            return;
+        }
+
+        try
+        {
+            StartupRegistration.SetEnabled(StartupToggle.IsOn);
+            StartupNoticeText.Visibility = Visibility.Collapsed;
+            StartupNoticeText.Text = "";
+        }
+        catch (Exception ex)
+        {
+            StartupNoticeText.Text = $"Could not update startup setting: {ex.Message}";
+            StartupNoticeText.Visibility = Visibility.Visible;
+            RefreshStartupToggle();
+        }
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();

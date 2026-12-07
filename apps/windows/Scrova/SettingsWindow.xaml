@@ -9,7 +9,6 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <!-- Placeholder: reachable from the main window, but nothing here is wired to the Rust core yet. -->
     <Grid Padding="24" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -19,52 +18,181 @@
 
         <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Settings" />
 
-        <StackPanel Grid.Row="1" Spacing="8">
-            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Last.fm account" />
+        <ScrollViewer
+            Grid.Row="1"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="20">
 
-            <Border
-                Padding="16"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <!-- Last.fm Account -->
+                <StackPanel Spacing="8">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Last.fm account" />
 
-                    <FontIcon
-                        VerticalAlignment="Center"
-                        FontSize="20"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Glyph="&#xE77B;" />
+                    <Border
+                        Padding="16"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="12">
+                            <!-- Signed out -->
+                            <Grid x:Name="SignedOutPanel" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="Not signed in" />
-                        <TextBlock
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="Sign in to scrobble what you play."
-                            TextWrapping="Wrap" />
-                    </StackPanel>
+                                <FontIcon
+                                    VerticalAlignment="Center"
+                                    FontSize="20"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="&#xE77B;" />
 
-                    <Button
-                        Grid.Column="2"
-                        VerticalAlignment="Center"
-                        Content="Sign in"
-                        IsEnabled="False"
-                        ToolTipService.ToolTip="Coming soon" />
-                </Grid>
-            </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Not signed in" />
+                                    <TextBlock
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="Sign in to scrobble what you play."
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
 
-            <InfoBar
-                IsClosable="False"
-                IsOpen="True"
-                Message="The Rust core isn't connected yet, so sign-in and scrobbling aren't available in this build."
-                Severity="Informational" />
-        </StackPanel>
+                                <Button
+                                    x:Name="SignInButton"
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Click="OnSignInClick"
+                                    Content="Sign in"
+                                    Style="{StaticResource AccentButtonStyle}" />
+                            </Grid>
+
+                            <!-- Awaiting browser approval -->
+                            <StackPanel
+                                x:Name="AwaitingApprovalPanel"
+                                Spacing="12"
+                                Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <ProgressRing
+                                        Width="20"
+                                        Height="20"
+                                        IsActive="True" />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Text="Approve Scrova on Last.fm in your browser"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Click="OnReopenApprovalClick" Content="Open approval page again" />
+                                    <Button Click="OnCancelSignInClick" Content="Cancel" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Signed in -->
+                            <Grid
+                                x:Name="SignedInPanel"
+                                ColumnSpacing="12"
+                                Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <FontIcon
+                                    VerticalAlignment="Center"
+                                    FontSize="20"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="&#xE77B;" />
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="UsernameText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <HyperlinkButton
+                                        x:Name="ProfileLink"
+                                        Padding="0"
+                                        Content="Open Last.fm profile" />
+                                </StackPanel>
+
+                                <Button
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Click="OnSignOutClick"
+                                    Content="Sign out" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <InfoBar
+                        x:Name="AccountNoticeBar"
+                        IsClosable="False"
+                        IsOpen="False"
+                        Severity="Informational" />
+                </StackPanel>
+
+                <!-- Sending Queue -->
+                <StackPanel Spacing="8">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sending" />
+
+                    <Border
+                        Padding="16"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="10">
+                            <TextBlock x:Name="PendingCountText" Text="Waiting to send: 0" />
+                            <TextBlock
+                                x:Name="FailedCountText"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Visibility="Collapsed" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button
+                                    x:Name="SendNowButton"
+                                    Click="OnSendNowClick"
+                                    Content="Send now" />
+                                <Button
+                                    x:Name="RetryFailedButton"
+                                    Click="OnRetryFailedClick"
+                                    Content="Retry failed"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Startup -->
+                <StackPanel Spacing="8">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Startup" />
+
+                    <Border
+                        Padding="16"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="6">
+                            <ToggleSwitch
+                                x:Name="StartupToggle"
+                                Header="Start at sign-in"
+                                OffContent="Off"
+                                OnContent="On"
+                                Toggled="OnStartupToggled" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="Scrova starts minimized to the system tray and keeps scrobbling in the background."
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                x:Name="StartupNoticeText"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                TextWrapping="Wrap"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
 
         <Button
             x:Name="CloseButton"

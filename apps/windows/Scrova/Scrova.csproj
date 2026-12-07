@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Optional local Last.fm credentials (gitignored; copy from Secrets.example.props). -->
+  <Import Project="Secrets.props" Condition="Exists('Secrets.props')" />
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
@@ -21,10 +24,50 @@
          so the app runs from bin/ without installing the runtime. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+
+    <!-- Allow CI / local builds to inject credentials via env vars as well as Secrets.props. -->
+    <LastfmApiKey Condition="'$(LastfmApiKey)' == ''">$(SCROVA_LASTFM_API_KEY)</LastfmApiKey>
+    <LastfmSharedSecret Condition="'$(LastfmSharedSecret)' == ''">$(SCROVA_LASTFM_SHARED_SECRET)</LastfmSharedSecret>
+
+    <RustTarget Condition="'$(Platform)' == 'ARM64'">aarch64-pc-windows-msvc</RustTarget>
+    <RustTarget Condition="'$(RustTarget)' == ''">x86_64-pc-windows-msvc</RustTarget>
+    <RustProfile Condition="'$(Configuration)' == 'Release'">release</RustProfile>
+    <RustProfile Condition="'$(RustProfile)' == ''">debug</RustProfile>
+    <ScrovaNativeDll>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\..\target\$(RustTarget)\$(RustProfile)\scrova_ffi.dll'))</ScrovaNativeDll>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Scrova.Core\Scrova.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Scrova.LastfmApiKey</_Parameter1>
+      <_Parameter2>$(LastfmApiKey)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Scrova.LastfmSharedSecret</_Parameter1>
+      <_Parameter2>$(LastfmSharedSecret)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Copy the Rust cdylib next to Scrova.exe so UniFFI's P/Invoke resolves "scrova_ffi". -->
+  <ItemGroup Condition="Exists('$(ScrovaNativeDll)')">
+    <Content Include="$(ScrovaNativeDll)">
+      <Link>scrova_ffi.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <Target Name="CheckRustNativeLibrary" BeforeTargets="BeforeBuild">
+    <Error
+      Condition="!Exists('$(ScrovaNativeDll)')"
+      Text="Rust native library not found at $(ScrovaNativeDll). Run scripts\build-windows-bindings.ps1 (-Debug for Debug builds, -Target aarch64-pc-windows-msvc for ARM64) from the repository root, then rebuild." />
+  </Target>
 
 </Project>

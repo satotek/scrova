@@ -2,16 +2,30 @@ using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Scrova.Core;
 using Scrova.Playback;
+using uniffi.scrova_ffi;
 using Windows.ApplicationModel;
 using Windows.Storage.Streams;
 using Windows.System;
+using CorePlaybackState = uniffi.scrova_core.PlaybackState;
 
 namespace Scrova;
 
+public sealed record RecentScrobbleItem(
+    string Title,
+    string Artist,
+    string TimeText,
+    string StatusText,
+    Visibility StatusVisibility);
+
 public sealed partial class MainWindow : Window
 {
+    private const int DisplayedRecentLimit = 10;
+
     private readonly MediaSessionObserver _observer = new();
+    private readonly ScrovaService? _service;
+    private readonly string? _setupFailure;
     private readonly string _emptyTitle;
     private readonly string _emptyArtist;
 
@@ -24,12 +38,17 @@ public sealed partial class MainWindow : Window
     private int _artworkVersion;
 
     private SettingsWindow? _settingsWindow;
+    private bool _isQuitting;
 
     public MainWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(420, 640));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(440, 760));
         TitleBarTheming.Attach(this);
+
+        TrayIcon.LeftClickCommand = new DelegateCommand(ShowMainWindow);
+        // Ensure the tray icon is created immediately even when launched --minimized.
+        TrayIcon.ForceCreate(enablesEfficiencyMode: false);
 
         // Ctrl+, opens Settings from anywhere in the window (VK_OEM_COMMA has no VirtualKey name).
         SettingsButton.KeyboardAccelerators.Add(new KeyboardAccelerator
@@ -41,15 +60,45 @@ public sealed partial class MainWindow : Window
         _emptyTitle = TitleText.Text;
         _emptyArtist = ArtistText.Text;
 
-        // The observer raises on background threads; hop to this window's UI thread.
-        _observer.SnapshotChanged += (_, snapshot) => DispatcherQueue.TryEnqueue(() => Render(snapshot));
+        try
+        {
+            var credentials = LastfmCredentials.FromAssembly(typeof(App).Assembly);
+            _service = ScrovaService.CreateDefault(credentials, new DpapiSessionStore());
+            _service.StateChanged += (_, _) => DispatcherQueue.TryEnqueue(RenderServiceState);
+        }
+        catch (Exception ex)
+        {
+            _setupFailure = $"Scrova could not start: {ex.Message}";
+            Debug.WriteLine($"[Scrova] core initialization failed: {ex}");
+        }
+
+        // Feed GSMTC snapshots into the Rust core on the observer's serialized background
+        // thread so scrobbling keeps running even while this window is hidden in the tray.
+        _observer.SnapshotChanged += (_, snapshot) =>
+        {
+            _service?.HandlePlayback(ToObservation(snapshot));
+            DispatcherQueue.TryEnqueue(() => RenderSnapshot(snapshot));
+        };
+
+        // Closing the window hides it to the system tray instead of exiting the process.
+        AppWindow.Closing += (_, e) =>
+        {
+            if (!_isQuitting)
+            {
+                e.Cancel = true;
+                AppWindow.Hide();
+            }
+        };
+
         Closed += (_, _) =>
         {
             _observer.Dispose();
-            // Don't leave the app running behind an orphaned Settings window.
+            _service?.Dispose();
+            TrayIcon.Dispose();
             _settingsWindow?.Close();
         };
 
+        RenderServiceState();
         _ = StartObserverAsync();
     }
 
@@ -66,6 +115,28 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // ---- Tray & window lifecycle ----
+
+    public void ShowMainWindow()
+    {
+        AppWindow.Show();
+        Activate();
+    }
+
+    private void OnTrayOpenClick(object sender, RoutedEventArgs e) => ShowMainWindow();
+
+    private void OnTraySettingsClick(object sender, RoutedEventArgs e) => OpenSettings();
+
+    private void OnTrayQuitClick(object sender, RoutedEventArgs e) => QuitApplication();
+
+    private void QuitApplication()
+    {
+        _isQuitting = true;
+        _settingsWindow?.Close();
+        Close();
+        Application.Current.Exit();
+    }
+
     // ---- Settings ----
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) => OpenSettings();
@@ -75,7 +146,7 @@ public sealed partial class MainWindow : Window
     {
         if (_settingsWindow is null)
         {
-            var window = new SettingsWindow();
+            var window = new SettingsWindow(_service, _setupFailure);
             window.Closed += (_, _) =>
             {
                 if (ReferenceEquals(_settingsWindow, window))
@@ -89,9 +160,27 @@ public sealed partial class MainWindow : Window
         _settingsWindow.Activate();
     }
 
-    // ---- Now Playing ----
+    private async void OnRetryFailedClick(object sender, RoutedEventArgs e)
+    {
+        if (_service is null)
+        {
+            return;
+        }
 
-    private void Render(MediaSessionSnapshot s)
+        RetryFailedButton.IsEnabled = false;
+        try
+        {
+            await _service.RetryFailedAsync();
+        }
+        finally
+        {
+            RetryFailedButton.IsEnabled = !_service.IsSending;
+        }
+    }
+
+    // ---- Now Playing & Rust service rendering ----
+
+    private void RenderSnapshot(MediaSessionSnapshot s)
     {
         if (!s.HasTrack)
         {
@@ -99,12 +188,14 @@ public sealed partial class MainWindow : Window
             ArtistText.Text = _emptyArtist;
             AlbumText.Visibility = Visibility.Collapsed;
             PlaybackDetails.Visibility = Visibility.Collapsed;
+            ScrobbleStatusText.Visibility = Visibility.Collapsed;
             PlaybackProgress.Value = 0;
+            TrayIcon.ToolTipText = "Scrova";
             RenderArtwork(null);
             return;
         }
 
-        TitleText.Text = s.Title;
+        TitleText.Text = s.Title ?? "";
         ArtistText.Text = s.Artist ?? "Unknown artist";
         AlbumText.Text = s.Album ?? "";
         AlbumText.Visibility = s.Album is null ? Visibility.Collapsed : Visibility.Visible;
@@ -130,6 +221,152 @@ public sealed partial class MainWindow : Window
         PlaybackProgress.Value = s is { Position: { } pos, Duration: { } dur } && dur > TimeSpan.Zero
             ? Math.Clamp(pos / dur * 100, 0, 100)
             : 0;
+
+        var tooltipTrack = s.Artist is null ? s.Title : $"{s.Artist} – {s.Title}";
+        // Windows tray tooltips truncate past 127 characters; keep it compact.
+        var tooltip = $"Scrova · {tooltipTrack}";
+        TrayIcon.ToolTipText = tooltip.Length <= 120 ? tooltip : tooltip[..119] + "…";
+
+        RenderScrobbleProgress();
+    }
+
+    private void RenderServiceState()
+    {
+        RenderScrobbleProgress();
+
+        if (_service is null)
+        {
+            AccountStatusText.Text = "Rust core unavailable";
+            ShowNotice(_setupFailure);
+            return;
+        }
+
+        AccountStatusText.Text = _service.Account switch
+        {
+            AccountState.SignedIn signedIn => $"Signed in as {signedIn.Username}",
+            AccountState.AwaitingApproval => "Waiting for Last.fm approval…",
+            _ => "Not signed in to Last.fm",
+        };
+
+        var pending = _service.PendingCount;
+        var failed = _service.FailedCount;
+        QueueSummaryText.Text = (pending, failed) switch
+        {
+            (> 0, > 0) => $"{pending} waiting · {failed} failed",
+            (> 0, 0) => $"{pending} waiting to send",
+            (0, > 0) => $"{failed} failed",
+            _ => "",
+        };
+        QueueSummaryText.Visibility = pending > 0 || failed > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        FailedBanner.Visibility = failed > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FailedBannerText.Text = failed == 1
+            ? "1 scrobble failed to send."
+            : $"{failed} scrobbles failed to send.";
+        RetryFailedButton.IsEnabled = !_service.IsSending;
+
+        var recent = _service.RecentScrobbles;
+        if (recent.Count == 0)
+        {
+            RecentEmptyText.Visibility = Visibility.Visible;
+            RecentList.Visibility = Visibility.Collapsed;
+            RecentList.ItemsSource = null;
+        }
+        else
+        {
+            var now = DateTimeOffset.Now;
+            var items = new List<RecentScrobbleItem>(Math.Min(recent.Count, DisplayedRecentLimit));
+            foreach (var record in recent.Take(DisplayedRecentLimit))
+            {
+                var statusText = DescribeStatus(record.Status);
+                items.Add(new RecentScrobbleItem(
+                    Title: record.Track.Title,
+                    Artist: string.IsNullOrWhiteSpace(record.Track.Artist) ? "Unknown artist" : record.Track.Artist,
+                    TimeText: FormatRelativeTime(record.StartedAt, now),
+                    StatusText: statusText ?? "",
+                    StatusVisibility: statusText is null ? Visibility.Collapsed : Visibility.Visible));
+            }
+
+            RecentEmptyText.Visibility = Visibility.Collapsed;
+            RecentList.Visibility = Visibility.Visible;
+            RecentList.ItemsSource = items;
+        }
+
+        var notice = _setupFailure
+            ?? _service.AccountNotice
+            ?? _service.LastError
+            ?? (_service.Account is AccountState.SignedOut && !_service.HasCredentials
+                ? LastfmCredentials.MissingCredentialsNotice
+                : null);
+        ShowNotice(notice);
+    }
+
+    private void RenderScrobbleProgress()
+    {
+        var progress = _service?.CurrentProgress;
+        if (progress is null || !_observer.Current.HasTrack)
+        {
+            ScrobbleStatusText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var reading = ScrobbleProgressReading.From(progress, DateTimeOffset.UtcNow);
+        ScrobbleStatusText.Text = reading.StatusText;
+        ScrobbleStatusText.Visibility = Visibility.Visible;
+    }
+
+    private void ShowNotice(string? message)
+    {
+        NoticeText.Text = message ?? "";
+        NoticeText.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static PlaybackObservation ToObservation(MediaSessionSnapshot snapshot) =>
+        new(
+            HasTrack: snapshot.HasTrack,
+            Title: snapshot.Title,
+            Artist: snapshot.Artist,
+            Album: snapshot.Album,
+            AlbumArtist: snapshot.AlbumArtist,
+            SourceAppId: snapshot.SourceAppId,
+            State: snapshot.State switch
+            {
+                PlaybackState.Playing => CorePlaybackState.Playing,
+                PlaybackState.Paused => CorePlaybackState.Paused,
+                _ => CorePlaybackState.Stopped,
+            },
+            Position: snapshot.Position,
+            Duration: snapshot.Duration,
+            ObservedAt: DateTimeOffset.UtcNow);
+
+    private static string? DescribeStatus(DeliveryStatus status) =>
+        status switch
+        {
+            DeliveryStatus.Pending or DeliveryStatus.Sending => "Waiting to send",
+            DeliveryStatus.Submitted => null,
+            DeliveryStatus.Ignored => "Ignored by Last.fm",
+            DeliveryStatus.Failed => "Not sent",
+            _ => null,
+        };
+
+    private static string FormatRelativeTime(DateTime startedAtUtc, DateTimeOffset now)
+    {
+        var started = new DateTimeOffset(DateTime.SpecifyKind(startedAtUtc, DateTimeKind.Utc)).ToLocalTime();
+        var elapsed = now - started;
+        if (elapsed < TimeSpan.FromMinutes(1))
+        {
+            return "Just now";
+        }
+        if (elapsed < TimeSpan.FromHours(1))
+        {
+            return $"{(int)elapsed.TotalMinutes}m ago";
+        }
+        if (elapsed < TimeSpan.FromDays(1))
+        {
+            return $"{(int)elapsed.TotalHours}h ago";
+        }
+
+        return started.ToString("g");
     }
 
     /// <summary>Shows the cover (decoded on this UI thread), or the note icon when there is none.</summary>
@@ -166,11 +403,11 @@ public sealed partial class MainWindow : Window
 
             stream.Seek(0);
 
-            // The box is 240 epx; decoding at that size keeps large covers from holding full-size bitmaps.
+            // The box is 200 epx; decoding at that size keeps large covers from holding full-size bitmaps.
             var bitmap = new BitmapImage
             {
                 DecodePixelType = DecodePixelType.Logical,
-                DecodePixelWidth = 240,
+                DecodePixelWidth = 200,
             };
             await bitmap.SetSourceAsync(stream);
 
