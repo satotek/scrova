@@ -748,6 +748,35 @@ impl Store {
         Ok(u64::try_from(count).unwrap_or(0))
     }
 
+    /// Number of deliveries that permanently failed and need a manual retry.
+    pub fn failed_count(&self, destination: &str) -> Result<u64> {
+        let count: i64 = self.connection().query_row(
+            "SELECT COUNT(*) FROM deliveries
+             WHERE destination = ?1 AND state = 'failed'",
+            params![destination],
+            |row| row.get(0),
+        )?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
+    /// Returns permanently failed deliveries to pending so a flush retries them.
+    ///
+    /// `attempts` is kept rather than reset: the retry resumes the existing
+    /// backoff curve instead of hammering the destination from the first delay.
+    pub fn retry_failed(&self, destination: &str) -> Result<usize> {
+        let now_ms = now_millis()?;
+        let changed = self.connection().execute(
+            "UPDATE deliveries
+             SET state = 'pending',
+                 next_attempt_at_ms = ?1,
+                 permanent_failure = 0,
+                 updated_at_ms = ?1
+             WHERE destination = ?2 AND state = 'failed'",
+            params![now_ms, destination],
+        )?;
+        Ok(changed)
+    }
+
     /// Most recently enqueued deliveries, including terminal states.
     pub fn recent(&self, limit: usize) -> Result<Vec<QueueItem>> {
         if limit == 0 {

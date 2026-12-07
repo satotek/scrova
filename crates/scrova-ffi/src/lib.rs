@@ -422,6 +422,19 @@ impl Scrova {
         Ok(self.store.pending_count(LASTFM_DESTINATION)?)
     }
 
+    /// Scrobbles Last.fm rejected permanently (for example bad metadata).
+    /// They remain in the database until the user retries or clears them.
+    pub fn failed_count(&self) -> Result<u64, ScrovaError> {
+        Ok(self.store.failed_count(LASTFM_DESTINATION)?)
+    }
+
+    /// Returns permanently failed scrobbles to the send queue. Call `flush`
+    /// afterwards so they go out immediately.
+    pub fn retry_failed(&self) -> Result<u32, ScrovaError> {
+        let count = self.store.retry_failed(LASTFM_DESTINATION)?;
+        Ok(u32::try_from(count).unwrap_or(u32::MAX))
+    }
+
     pub fn recent_scrobbles(&self, limit: u32) -> Result<Vec<ScrobbleRecord>, ScrovaError> {
         Ok(self
             .store

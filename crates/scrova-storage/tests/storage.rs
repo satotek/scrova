@@ -226,6 +226,37 @@ fn delivery_states_transition_independently() {
 }
 
 #[test]
+fn failed_deliveries_can_be_retried_manually() {
+    let store = Store::open_in_memory().unwrap();
+    store.enqueue(&sample("failed", 1_000)).unwrap();
+    store.enqueue(&sample("submitted", 2_000)).unwrap();
+
+    let claimed = store
+        .claim_batch(LASTFM_DESTINATION, at(10_000), DEFAULT_CLAIM_LIMIT)
+        .unwrap();
+    let failed = item_for(&claimed, "failed").id;
+    let submitted = item_for(&claimed, "submitted").id;
+    store
+        .mark_failed([failed], "metadata is permanently invalid")
+        .unwrap();
+    store.mark_submitted([submitted]).unwrap();
+
+    assert_eq!(store.failed_count(LASTFM_DESTINATION).unwrap(), 1);
+    assert_eq!(store.pending_count(LASTFM_DESTINATION).unwrap(), 0);
+
+    assert_eq!(store.retry_failed(LASTFM_DESTINATION).unwrap(), 1);
+    assert_eq!(store.failed_count(LASTFM_DESTINATION).unwrap(), 0);
+    assert_eq!(store.pending_count(LASTFM_DESTINATION).unwrap(), 1);
+
+    let due = SystemTime::now() + Duration::from_secs(1);
+    let claimed = store
+        .claim_batch(LASTFM_DESTINATION, due, DEFAULT_CLAIM_LIMIT)
+        .unwrap();
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].scrobble.session_id, "failed");
+}
+
+#[test]
 fn recover_in_flight_marks_outcome_as_uncertain() {
     let store = Store::open_in_memory().unwrap();
     store.enqueue(&sample("one", 1_000)).unwrap();
