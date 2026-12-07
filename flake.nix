@@ -78,6 +78,8 @@
             pkgs.cargo-ndk
             pkgs.jdk21
             pkgs.gradle
+            # Runs apps/windows/Scrova.Core.Tests on macOS/Linux against the host cdylib.
+            pkgs.dotnet-sdk_10
           ]
           ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
             pkgs.xcodegen

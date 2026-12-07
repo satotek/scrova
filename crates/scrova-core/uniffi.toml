@@ -3,3 +3,7 @@
 [bindings.swift]
 ffi_module_name = "ScrovaFFI"
 ffi_module_filename = "scrova_coreFFI"
+
+# Scrova.Core exposes the generated types to both the WinUI app and the test project.
+[bindings.csharp]
+access_modifier = "public"
