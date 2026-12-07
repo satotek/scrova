@@ -16,8 +16,9 @@ struct RecentScrobbleRow: View {
     @State private var artwork: CGImage?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             cover
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.track.title)
                     .font(titleFont)
@@ -28,29 +29,18 @@ struct RecentScrobbleRow: View {
                         .font(detailFont)
                         .foregroundStyle(.secondary)
                         .lineLimit(lineLimit)
-                    .fixedSize(horizontal: false, vertical: lineLimit == nil)
+                        .fixedSize(horizontal: false, vertical: lineLimit == nil)
                 }
                 if lineLimit == nil, let album = record.track.album, !album.isEmpty {
                     Text(album)
                         .font(detailFont)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(lineLimit)
-                    .fixedSize(horizontal: false, vertical: lineLimit == nil)
+                        .fixedSize(horizontal: false, vertical: lineLimit == nil)
                 }
-                HStack(spacing: 6) {
-                    Text(record.startedAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
-                        .foregroundStyle(.tertiary)
-                    if record.timestampAccuracy == .estimated {
-                        Text("Time estimated")
-                            .foregroundStyle(.tertiary)
-                    }
-                    if let status {
-                        Text(status.text)
-                            .foregroundStyle(status.color)
-                    }
-                }
-                .font(detailFont)
-                .padding(.top, 2)
+                meta
+                    .font(detailFont)
+                    .padding(.top, 3)
             }
             Spacer(minLength: 0)
         }
@@ -60,28 +50,83 @@ struct RecentScrobbleRow: View {
         }
     }
 
+    private var meta: some View {
+        // The chip drops to its own line before the time gets truncated.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                timestamp
+                if let status { StatusChip(status: status) }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                timestamp
+                if let status { StatusChip(status: status) }
+            }
+        }
+    }
+
+    private var timestamp: some View {
+        HStack(spacing: 6) {
+            Text(record.startedAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
+            if record.timestampAccuracy == .estimated {
+                Text("Time estimated")
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+
     private var cover: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(.quaternary)
+        let shape = RoundedRectangle(cornerRadius: artworkSize * 0.16, style: .continuous)
+        return ZStack {
+            shape.fill(.quaternary)
             if let artwork {
                 Image(decorative: artwork, scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
                 Image(systemName: "music.note")
+                    .font(.system(size: artworkSize * 0.36, weight: .medium))
                     .foregroundStyle(.tertiary)
             }
         }
         .frame(width: artworkSize, height: artworkSize)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(shape)
     }
 
-    private var status: (text: String, color: Color)? {
+    private var status: Status? {
         switch record.status {
-        case .pending, .sending: ("Waiting to send", .secondary)
+        case .pending, .sending: Status(text: String(localized: "Waiting to send"), symbol: "clock", color: .secondary)
         case .submitted: nil
-        case .ignored: ("Ignored by Last.fm", .orange)
-        case .failed: ("Not sent", .red)
+        case .ignored: Status(text: String(localized: "Ignored by Last.fm"), symbol: "nosign", color: .orange)
+        case .failed: Status(text: String(localized: "Not sent"), symbol: "exclamationmark.circle.fill", color: .red)
         }
+    }
+
+    fileprivate struct Status {
+        let text: String
+        let symbol: String
+        let color: Color
+    }
+}
+
+/// A delivery state that needs attention. The colour sits on the symbol and a
+/// faint fill; the word stays in the primary colour, because system orange and
+/// red text fall short of readable contrast at caption size.
+private struct StatusChip: View {
+    let status: RecentScrobbleRow.Status
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: status.symbol)
+                .foregroundStyle(status.color)
+                .imageScale(.small)
+                .accessibilityHidden(true)
+            Text(status.text)
+                .foregroundStyle(.primary)
+        }
+        .fontWeight(.medium)
+        .lineLimit(1)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(status.color.opacity(0.14), in: Capsule())
     }
 }

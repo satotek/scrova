@@ -1,0 +1,148 @@
+/*
+ Japanese strings for the iOS and macOS apps. Keys are the English source
+ text, so English needs no table of its own and a missing key falls back to
+ English rather than to a bare identifier.
+
+ Format specifiers follow the Swift type that is interpolated: UInt64 counts
+ are %llu, the Last.fm error code (UInt32) is %u, an Int is %lld.
+
+ Terms: scrobble → Scrobble, Music app → 「ミュージック」, approve → 承認.
+*/
+
+/* MARK: Tabs and windows */
+"Now playing" = "再生中";
+"History" = "履歴";
+"Settings" = "設定";
+"Settings…" = "設定…";
+"General" = "一般";
+"About" = "情報";
+"About Scrova" = "Scrovaについて";
+"Quit Scrova" = "Scrovaを終了";
+
+/* MARK: Now playing */
+"Nothing playing" = "再生していません";
+"Play something in Music and it shows up here." = "「ミュージック」で曲を再生すると、ここに表示されます。";
+"Play something in Music, then come back. Scrova follows along while it is open." = "「ミュージック」で曲を再生してから戻ってきてください。Scrovaは開いている間、再生を記録します。";
+"Paused" = "一時停止中";
+"Last scrobbled" = "最後のScrobble";
+"Shows your history" = "履歴を表示します";
+"Recent scrobbles" = "最近のScrobble";
+"Show all history" = "すべての履歴を表示";
+
+/* MARK: Scrobble meter */
+"Scrobble progress" = "Scrobbleの進行状況";
+"Scrobbled" = "Scrobble済み";
+"Scrobbles in %@" = "あと%@でScrobble";
+"scrobbles in %@" = "あと%@でScrobble";
+"Too short to scrobble" = "短すぎるためScrobbleできません";
+"Can’t scrobble without a title and artist" = "タイトルとアーティストがないためScrobbleできません";
+/* VoiceOver: played time of the track length, e.g. "1分5秒 of 3分20秒". */
+"%@ of %@" = "%2$@中%1$@";
+
+/* MARK: Music access */
+"Scrova can’t see Music yet" = "Scrovaはまだ「ミュージック」にアクセスできません";
+"Allow Scrova to control Music in System Settings so it can read what is playing." = "再生中の曲を読み取れるように、「システム設定」でScrovaに「ミュージック」の制御を許可してください。";
+"Allow access to Apple Music and your media library in Settings so Scrova can read what is playing." = "再生中の曲を読み取れるように、「設定」でScrovaに「メディアとApple Music」へのアクセスを許可してください。";
+"Open Automation Settings" = "オートメーションの設定を開く";
+"Open Settings" = "設定を開く";
+"Opens Settings" = "設定を開きます";
+"Music could not be read (Apple Event %lld)." = "「ミュージック」の情報を読み取れませんでした（Apple Event %lld）。";
+
+/* MARK: Notices */
+"Scrova couldn’t start" = "Scrovaを起動できませんでした";
+"Scrova could not start." = "Scrovaを起動できませんでした。";
+"Scrova could not start: %@" = "Scrovaを起動できませんでした: %@";
+"Not signed in" = "サインインしていません";
+"Sign in to Last.fm in Settings to send scrobbles." = "Scrobbleを送信するには、「設定」でLast.fmにサインインしてください。";
+"%llu not sent to Last.fm" = "%llu件をLast.fmに送信できませんでした";
+"Last.fm rejected them. You can retry in Settings." = "Last.fmに受け付けられませんでした。「設定」から再試行できます。";
+"Dismiss" = "閉じる";
+
+/* MARK: History */
+"Today" = "今日";
+"Yesterday" = "昨日";
+"No history yet" = "まだ履歴はありません";
+"Tracks appear here once you’ve listened to half of them, or four minutes." = "曲の半分、または4分間聴くとここに表示されます。";
+"Open on Last.fm" = "Last.fmで開く";
+"Time estimated" = "推定時刻";
+"Waiting to send" = "送信待ち";
+"Not sent" = "未送信";
+"Ignored by Last.fm" = "Last.fmで無視";
+
+/* MARK: Sending, failed and offline */
+"Sending" = "送信";
+"%llu waiting to send" = "送信待ち %llu件";
+"%llu waiting · offline" = "送信待ち %llu件・オフライン";
+"%llu not sent" = "未送信 %llu件";
+"Send now" = "今すぐ送信";
+"Retry" = "再試行";
+"Retry failed" = "送信できなかった分を再試行";
+"Retry failed scrobbles" = "送信できなかったScrobbleを再試行";
+"Sends the scrobbles Last.fm rejected again" = "Last.fmに受け付けられなかったScrobbleをもう一度送信します";
+"Last.fm rejected these." = "Last.fmに受け付けられませんでした。";
+"Last.fm rejected these, usually because of missing or unusual track details." = "Last.fmに受け付けられませんでした。多くの場合、曲の情報の欠けや通常と異なる内容が原因です。";
+"Last.fm rejected these, usually because of missing or unusual track details. Retry sends them once more." = "Last.fmに受け付けられませんでした。多くの場合、曲の情報の欠けや通常と異なる内容が原因です。再試行するともう一度送信します。";
+"Offline — sending will resume when you reconnect." = "オフラインです。再接続すると送信を再開します。";
+
+/* MARK: Last.fm account */
+"Sign in to Last.fm" = "Last.fmにサインイン";
+"Signed in to Last.fm" = "Last.fmにサインイン済み";
+"Opens your Last.fm profile" = "Last.fmのプロフィールを開きます";
+"Approve Scrova on Last.fm" = "Last.fmでScrovaを承認してください";
+"Scrova signs in once you allow access in the browser." = "ブラウザでアクセスを許可すると、Scrovaがサインインします。";
+"Open approval page again" = "承認ページをもう一度開く";
+"Cancel" = "キャンセル";
+"Sign out" = "サインアウト";
+"Sign out of Last.fm?" = "Last.fmからサインアウトしますか？";
+"Scrobbles that are waiting to send stay on this device." = "送信待ちのScrobbleはこのデバイスに残ります。";
+"Scrova sends your plays to your Last.fm profile." = "Scrovaは再生した曲をLast.fmのプロフィールに送信します。";
+"This build has no Last.fm API key, so it cannot sign in." = "このビルドにはLast.fmのAPIキーがないため、サインインできません。";
+"Last.fm did not return an approval page." = "Last.fmから承認ページが返されませんでした。";
+"Could not open the Last.fm page." = "Last.fmのページを開けませんでした。";
+"The Last.fm sign-in timed out. Try again." = "Last.fmへのサインインがタイムアウトしました。もう一度お試しください。";
+"Last.fm signed Scrova out. Sign in again; queued scrobbles are kept." = "Last.fmによってScrovaがサインアウトされました。もう一度サインインしてください。送信待ちのScrobbleは保持されています。";
+
+/* MARK: Last.fm errors (the message after the code comes from Last.fm and stays as sent) */
+"Last.fm is unreachable. Scrobbles stay queued." = "Last.fmに接続できません。Scrobbleは送信待ちのまま保持されます。";
+"Last.fm has suspended this build’s API key." = "このビルドのAPIキーはLast.fmによって停止されています。";
+"Sign in to Last.fm to send scrobbles." = "Scrobbleを送信するには、Last.fmにサインインしてください。";
+"Last.fm error %u: %@" = "Last.fmエラー %u: %@";
+"Apple Music listening history is unavailable: %@" = "Apple Musicの再生履歴を取得できません: %@";
+
+/* MARK: Permissions (iOS) */
+"Permissions" = "アクセス許可";
+"Media library" = "メディアとApple Music";
+"Apple Music listening history" = "Apple Musicの再生履歴";
+"Allow access" = "アクセスを許可";
+"Apple Music history lets Scrova find songs you streamed while it was closed." = "Apple Musicの再生履歴から、Scrovaを閉じている間にストリーミング再生した曲を見つけられます。";
+"Background App Refresh" = "Appのバックグラウンド更新";
+"Background App Refresh lets Scrova recover and send plays while it is closed." = "「Appのバックグラウンド更新」がオンだと、Scrovaを閉じている間も再生を取り込んで送信できます。";
+"Allowed" = "許可";
+"Denied" = "拒否";
+"Restricted" = "制限あり";
+"Not asked yet" = "未確認";
+"On" = "オン";
+"Off" = "オフ";
+"Unknown" = "不明";
+
+/* MARK: macOS general settings */
+"Launch at login" = "ログイン時に起動";
+"Scrova stays in the menu bar and keeps scrobbling while it is running." = "Scrovaは起動中、メニューバーに常駐してScrobbleを続けます。";
+"Confirm Scrova in System Settings → General → Login Items." = "「システム設定」→「一般」→「ログイン項目」でScrovaを許可してください。";
+"Launch at login works after Scrova is in the Applications folder." = "ログイン時に起動するには、Scrovaを「アプリケーション」フォルダに入れてください。";
+"Login item could not be updated." = "ログイン項目を更新できませんでした。";
+
+/* MARK: About, privacy and licences */
+"Version %@ (%@)" = "バージョン %@（%@）";
+"Core %@" = "コア %@";
+"Core unavailable" = "コアを利用できません";
+"Scrova keeps your Last.fm profile up to date with the music you play." = "Scrovaは、再生した曲をLast.fmのプロフィールに反映し続けます。";
+"Privacy policy" = "プライバシーポリシー";
+"Open-source licenses" = "オープンソースライセンス";
+/* The Last.fm API terms ask for this credit; it stays in English. */
+"Powered by AudioScrobbler" = "Powered by AudioScrobbler";
+"Scrobbles are sent to Last.fm through the Last.fm API. Scrova is not affiliated with or endorsed by Last.fm." = "ScrobbleはLast.fm APIを通じてLast.fmに送信されます。ScrovaはLast.fmと提携しておらず、Last.fmの承認を受けたものでもありません。";
+"Visit Last.fm" = "Last.fmを開く";
+"The privacy policy is missing from this build." = "このビルドにはプライバシーポリシーが含まれていません。";
+"Licenses are missing from this build." = "このビルドにはライセンス情報が含まれていません。";
+"Version %@ — %@" = "バージョン %@ — %@";

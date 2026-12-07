@@ -130,13 +130,14 @@ struct MenuContentView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Recent scrobbles")
                 Spacer()
-                if model.pendingCount > 0 {
-                    Text("\(model.pendingCount) waiting to send")
-                        .monospacedDigit()
-                }
+                queueStatus
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            if model.failedCount > 0 {
+                failedRow
+            }
 
             if model.recentScrobbles.isEmpty {
                 Text("Tracks appear here once you’ve listened to half of them, or four minutes.")
@@ -169,15 +170,65 @@ struct MenuContentView: View {
         }
     }
 
+    @ViewBuilder
+    private var queueStatus: some View {
+        if model.pendingCount > 0 {
+            if model.isOnline {
+                Text("\(model.pendingCount) waiting to send")
+                    .monospacedDigit()
+            } else {
+                // Offline is status, not a fault: the queue is durable and sends
+                // on reconnect, so it stays as quiet as the count it qualifies.
+                Label("\(model.pendingCount) waiting · offline", systemImage: "wifi.slash")
+                    .monospacedDigit()
+                    .help("Offline — sending will resume when you reconnect.")
+            }
+        }
+    }
+
+    /// Rejected plays will not go out on their own, so unlike the waiting
+    /// count they get a row of their own with the one action that helps.
+    private var failedRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text("\(model.failedCount) not sent")
+                .monospacedDigit()
+            Spacer(minLength: 8)
+            Button("Retry", action: model.retryFailed)
+                .controlSize(.small)
+                .disabled(model.isSending)
+                .accessibilityLabel("Retry failed scrobbles")
+        }
+        .font(.caption)
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .help("Last.fm rejected these, usually because of missing or unusual track details.")
+    }
+
     // MARK: Account and settings
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(notices, id: \.self) { notice in
-                Text(notice)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                noticeText(notice)
+            }
+            if let accountNotice = model.accountNotice {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    noticeText(accountNotice)
+                    Spacer(minLength: 4)
+                    Button(action: model.dismissAccountNotice) {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss")
+                    .help("Dismiss")
+                }
             }
             HStack(spacing: 8) {
                 account
@@ -217,13 +268,21 @@ struct MenuContentView: View {
         .accessibilityLabel("Settings")
     }
 
+    private func noticeText(_ notice: String) -> some View {
+        Text(notice)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Notices the user cannot wave away; the account notice is shown apart
+    /// from these with a dismiss button.
     private var notices: [String] {
         var notices: [String] = []
         if let setupFailure = model.setupFailure { notices.append(setupFailure) }
         if case .signedOut = model.account, !ScrovaSetup.hasLastfmCredentials {
             notices.append(ScrovaSetup.missingCredentialsNotice)
         }
-        if let accountNotice = model.accountNotice { notices.append(accountNotice) }
         if let loginItemNotice = model.loginItemNotice, model.loginItemRequested || model.launchesAtLogin {
             notices.append(loginItemNotice)
         }

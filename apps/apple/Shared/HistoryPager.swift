@@ -30,7 +30,7 @@ final class HistoryPager {
 
     func refresh() async {
         guard let scrova else {
-            error = "Scrova could not start."
+            error = String(localized: "Scrova could not start.")
             hasLoaded = true
             stale = false
             return

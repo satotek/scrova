@@ -9,7 +9,9 @@ struct HistoryWindowView: View {
                 pager: model.history,
                 pendingCount: model.pendingCount,
                 isSending: model.isSending,
-                onSendNow: model.flush
+                onSendNow: model.sendNow,
+                failedCount: model.failedCount,
+                onRetryFailed: model.retryFailed
             )
             .navigationTitle("History")
         }

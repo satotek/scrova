@@ -5,7 +5,7 @@ import ScrovaKit
 /// so the app keeps asking for the session until the token is approved.
 enum LastfmApproval {
     struct Expired: LocalizedError {
-        var errorDescription: String? { "The Last.fm sign-in timed out. Try again." }
+        var errorDescription: String? { String(localized: "The Last.fm sign-in timed out. Try again.") }
     }
 
     /// auth.getToken documents a 60-minute token lifetime.

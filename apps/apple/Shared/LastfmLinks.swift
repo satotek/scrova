@@ -3,6 +3,8 @@ import Foundation
 /// Last.fm pages opened from the app. Both paths need percent-encoding, and a
 /// slash in a name would otherwise become another path component.
 enum LastfmLinks {
+    static let home = URL(string: "https://www.last.fm")!
+
     static func track(artist: String, title: String) -> URL? {
         guard !artist.isEmpty, !title.isEmpty else { return nil }
         guard let artist = pathComponent(artist), let title = pathComponent(title) else { return nil }

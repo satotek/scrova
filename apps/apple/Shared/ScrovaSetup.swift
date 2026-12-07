@@ -30,18 +30,18 @@ enum ScrovaSetup {
         }
     }
 
-    static let missingCredentialsNotice = "This build has no Last.fm API key, so it cannot sign in."
+    static let missingCredentialsNotice = String(localized: "This build has no Last.fm API key, so it cannot sign in.")
 
     static func describe(_ error: Error) -> String {
         switch error {
         case ScrovaError.Network:
-            "Last.fm is unreachable. Scrobbles stay queued."
+            String(localized: "Last.fm is unreachable. Scrobbles stay queued.")
         case ScrovaError.ApiKeySuspended:
-            "Last.fm has suspended this build’s API key."
+            String(localized: "Last.fm has suspended this build’s API key.")
         case ScrovaError.NotSignedIn:
-            "Sign in to Last.fm to send scrobbles."
+            String(localized: "Sign in to Last.fm to send scrobbles.")
         case let ScrovaError.Lastfm(code, message):
-            "Last.fm error \(code): \(message)"
+            String(localized: "Last.fm error \(code): \(message)")
         default:
             error.localizedDescription
         }

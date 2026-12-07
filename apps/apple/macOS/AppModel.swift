@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import Observation
 import ScrovaKit
 import ServiceManagement
@@ -21,6 +22,8 @@ final class AppModel {
     private let observer = MusicObserver()
     private var flushTimer: Timer?
     private var approvalTask: Task<Void, Never>?
+    private let pathMonitor = NWPathMonitor()
+    private var sawNetworkState = false
 
     /// Shared by the menu and the separate History window.
     let history: HistoryPager
@@ -32,6 +35,8 @@ final class AppModel {
     private(set) var playbackState: PlaybackState = .stopped
     private(set) var recentScrobbles: [ScrobbleRecord] = []
     private(set) var pendingCount: UInt64 = 0
+    private(set) var failedCount: UInt64 = 0
+    private(set) var isOnline = true
     private(set) var account: Account = .signedOut
     private(set) var accountNotice: String?
     private(set) var isSending = false
@@ -57,7 +62,7 @@ final class AppModel {
             core = try Scrova(config: ScrovaSetup.makeConfig())
         } catch {
             core = nil
-            setupFailure = "Scrova could not start: \(error.localizedDescription)"
+            setupFailure = String(localized: "Scrova could not start: \(error.localizedDescription)")
         }
         scrova = core
         history = HistoryPager(scrova: core)
@@ -77,6 +82,7 @@ final class AppModel {
             }
         }
         observer.start()
+        startNetworkMonitor()
 
         flushTimer = Timer.scheduledTimer(withTimeInterval: Self.flushInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
@@ -99,7 +105,7 @@ final class AppModel {
             do {
                 let request = try await scrova.beginAuthorization()
                 guard let url = URL(string: request.url) else {
-                    accountNotice = "Last.fm did not return an approval page."
+                    accountNotice = String(localized: "Last.fm did not return an approval page.")
                     return
                 }
                 account = .awaitingApproval(url: url)
@@ -140,7 +146,23 @@ final class AppModel {
     // MARK: Queue
 
     func flush() {
+        flush(force: false)
+    }
+
+    /// The user asked for this explicitly. NWPathMonitor can lag a moment
+    /// behind the interface, so a manual send tries even when it says offline.
+    func sendNow() {
+        flush(force: true)
+    }
+
+    private func flush(force: Bool) {
         guard let scrova, case .signedIn = account, !isSending else { return }
+        // The queue is durable, so waiting for the reconnect is cheaper than a
+        // request that is certain to fail and would flash an error in the menu.
+        guard isOnline || force else {
+            refreshQueue()
+            return
+        }
         isSending = true
         Task {
             defer {
@@ -152,11 +174,30 @@ final class AppModel {
                 accountNotice = nil
             } catch ScrovaError.SessionInvalid {
                 signOut()
-                accountNotice = "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept."
+                accountNotice = String(localized: "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.")
+            } catch ScrovaError.Network {
+                // The path monitor will flush again on reconnect.
+                accountNotice = nil
             } catch {
                 accountNotice = ScrovaSetup.describe(error)
             }
         }
+    }
+
+    /// Sends permanently failed scrobbles again, after the user asks.
+    func retryFailed() {
+        guard let scrova else { return }
+        do {
+            _ = try scrova.retryFailed()
+            refreshQueue()
+            sendNow()
+        } catch {
+            accountNotice = ScrovaSetup.describe(error)
+        }
+    }
+
+    func dismissAccountNotice() {
+        accountNotice = nil
     }
 
     // MARK: Login item
@@ -175,7 +216,7 @@ final class AppModel {
             // register() throws when approval is still required. That is the
             // settings handoff, not a broken toggle.
             if LoginItem.status != .requiresApproval {
-                loginItemNotice = "Login item could not be updated."
+                loginItemNotice = String(localized: "Login item could not be updated.")
             }
         }
         if LoginItem.status == .requiresApproval {
@@ -235,7 +276,28 @@ final class AppModel {
             readFailure = nil
         case .scriptError(let code, _):
             automationDenied = false
-            readFailure = "Music could not be read (Apple Event \(code))."
+            readFailure = String(localized: "Music could not be read (Apple Event \(code)).")
+        }
+    }
+
+    /// The five-minute timer catches retries eventually; this closes the gap
+    /// when the Mac regains connectivity while Scrova is running.
+    private func startNetworkMonitor() {
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in
+                self?.networkChanged(online: online)
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "dev.satotek.scrova.network"))
+    }
+
+    private func networkChanged(online: Bool) {
+        let wasOffline = sawNetworkState && !isOnline
+        sawNetworkState = true
+        isOnline = online
+        if online && wasOffline {
+            flush()
         }
     }
 
@@ -252,15 +314,16 @@ final class AppModel {
         guard let scrova else { return }
         recentScrobbles = (try? scrova.recentScrobbles(limit: 10)) ?? []
         pendingCount = (try? scrova.pendingCount()) ?? 0
+        failedCount = (try? scrova.failedCount()) ?? 0
         history.invalidate()
     }
 
     private static func notice(for status: SMAppService.Status) -> String? {
         switch status {
         case .requiresApproval:
-            "Confirm Scrova in System Settings → General → Login Items."
+            String(localized: "Confirm Scrova in System Settings → General → Login Items.")
         case .notFound:
-            "Launch at login works after Scrova is in the Applications folder."
+            String(localized: "Launch at login works after Scrova is in the Applications folder.")
         case .enabled, .notRegistered:
             nil
         @unknown default:

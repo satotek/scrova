@@ -1,6 +1,7 @@
 import AuthenticationServices
 import MediaPlayer
 import MusicKit
+import Network
 import Observation
 import ScrovaKit
 import SwiftUI
@@ -23,6 +24,8 @@ final class AppModel {
     private let authPresenter = AuthPresenter()
     private var authSession: ASWebAuthenticationSession?
     private var approvalTask: Task<Void, Never>?
+    private let pathMonitor = NWPathMonitor()
+    private var sawNetworkState = false
 
     /// Shared by the History tab and the now-playing "Last scrobbled" row.
     let history: HistoryPager
@@ -36,6 +39,8 @@ final class AppModel {
     @ObservationIgnored private var isRecovering = false
     private(set) var recentScrobbles: [ScrobbleRecord] = []
     private(set) var pendingCount: UInt64 = 0
+    private(set) var failedCount: UInt64 = 0
+    private(set) var isOnline = true
     private(set) var account: Account = .signedOut
     private(set) var accountNotice: String?
     private(set) var isSending = false
@@ -52,7 +57,7 @@ final class AppModel {
             core = try Scrova(config: ScrovaSetup.makeConfig())
         } catch {
             core = nil
-            setupFailure = "Scrova could not start: \(error.localizedDescription)"
+            setupFailure = String(localized: "Scrova could not start: \(error.localizedDescription)")
         }
         scrova = core
         history = HistoryPager(scrova: core)
@@ -71,6 +76,7 @@ final class AppModel {
             }
         }
         observer.start()
+        startNetworkMonitor()
     }
 
     func activate() {
@@ -175,6 +181,30 @@ final class AppModel {
         Task { await flushAwaiting() }
     }
 
+    /// The user asked for this explicitly. NWPathMonitor can lag a moment
+    /// behind the interface, so a manual send tries even when it says offline.
+    func sendNow() {
+        Task { await flushAwaiting(ignoreOffline: true) }
+    }
+
+    /// Sends permanently failed scrobbles again. Last.fm rejected them once
+    /// (usually bad metadata), so this is a deliberate user action rather than
+    /// an automatic retry.
+    func retryFailed() {
+        guard let scrova else { return }
+        do {
+            _ = try scrova.retryFailed()
+            refreshQueue()
+            flush()
+        } catch {
+            accountNotice = ScrovaSetup.describe(error)
+        }
+    }
+
+    func dismissAccountNotice() {
+        accountNotice = nil
+    }
+
     /// Queues plays that happened while Scrova was closed. Safe to repeat: Rust
     /// derives each recovered scrobble's ID from the track and start time.
     func recoverHistory() async {
@@ -220,12 +250,20 @@ final class AppModel {
         } catch {
             // A missing MusicKit app service or developer token surfaces here;
             // keep the app running and let Settings explain the failure.
-            listeningHistoryNotice = "Apple Music listening history is unavailable: \(error.localizedDescription)"
+            listeningHistoryNotice = String(
+                localized: "Apple Music listening history is unavailable: \(error.localizedDescription)"
+            )
         }
     }
 
-    func flushAwaiting() async {
+    func flushAwaiting(ignoreOffline: Bool = false) async {
         guard let scrova, case .signedIn = account, !isSending else { return }
+        // The queue is durable, so waiting for the reconnect is cheaper than a
+        // request that is certain to fail and would flash an error on screen.
+        guard isOnline || ignoreOffline else {
+            refreshQueue()
+            return
+        }
         isSending = true
         defer {
             isSending = false
@@ -236,7 +274,10 @@ final class AppModel {
             accountNotice = nil
         } catch ScrovaError.SessionInvalid {
             signOut()
-            accountNotice = "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept."
+            accountNotice = String(localized: "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.")
+        } catch ScrovaError.Network {
+            // The path monitor will flush again on reconnect; keep the UI quiet.
+            accountNotice = nil
         } catch {
             accountNotice = ScrovaSetup.describe(error)
         }
@@ -244,7 +285,7 @@ final class AppModel {
 
     private func openApprovalPage(_ urlString: String) {
         guard let url = URL(string: urlString), url.scheme == "https" || url.scheme == "http" else {
-            accountNotice = "Last.fm did not return an approval page."
+            accountNotice = String(localized: "Last.fm did not return an approval page.")
             return
         }
         // Last.fm's desktop flow never redirects back, so a nil scheme: the
@@ -257,7 +298,7 @@ final class AppModel {
         session.presentationContextProvider = authPresenter
         authSession = session
         if !session.start() {
-            accountNotice = "Could not open the Last.fm page."
+            accountNotice = String(localized: "Could not open the Last.fm page.")
         }
     }
 
@@ -286,6 +327,28 @@ final class AppModel {
         }
     }
 
+    /// A failed flush only retries on the next scrobble or foreground entry, so
+    /// a phone that regains connectivity while Scrova is open would keep the
+    /// queue waiting. Flush as soon as the path becomes usable again.
+    private func startNetworkMonitor() {
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in
+                self?.networkChanged(online: online)
+            }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "dev.satotek.scrova.network"))
+    }
+
+    private func networkChanged(online: Bool) {
+        let wasOffline = sawNetworkState && !isOnline
+        sawNetworkState = true
+        isOnline = online
+        if online && wasOffline {
+            flush()
+        }
+    }
+
     private func restoreSession() {
         guard let scrova,
               let key = try? KeychainStore.loadSessionKey(),
@@ -299,6 +362,7 @@ final class AppModel {
         guard let scrova else { return }
         recentScrobbles = (try? scrova.recentScrobbles(limit: 10)) ?? []
         pendingCount = (try? scrova.pendingCount()) ?? 0
+        failedCount = (try? scrova.failedCount()) ?? 0
         history.invalidate()
     }
 }

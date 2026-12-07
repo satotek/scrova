@@ -89,16 +89,7 @@ private struct LastfmSettingsView: View {
                 }
             }
 
-            Section("Sending") {
-                LabeledContent("Waiting to send", value: "\(model.pendingCount)")
-                Button("Send now", action: model.flush)
-                    .disabled(model.isSending || model.pendingCount == 0)
-                if let notice = model.accountNotice ?? model.setupFailure {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            sendingSection
         }
         .formStyle(.grouped)
         .confirmationDialog(
@@ -111,5 +102,76 @@ private struct LastfmSettingsView: View {
         } message: {
             Text("Scrobbles that are waiting to send stay on this device.")
         }
+    }
+
+    private var sendingSection: some View {
+        Section {
+            LabeledContent("Waiting to send") {
+                HStack(spacing: 8) {
+                    if model.isSending {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                    Text("\(model.pendingCount)")
+                        .monospacedDigit()
+                }
+            }
+            Button("Send now", action: model.sendNow)
+                .disabled(model.isSending || model.pendingCount == 0)
+            if model.failedCount > 0 {
+                LabeledContent("Not sent") {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text("\(model.failedCount)")
+                            .monospacedDigit()
+                    }
+                }
+                Button("Retry failed", action: model.retryFailed)
+                    .disabled(model.isSending)
+                    .help("Sends the scrobbles Last.fm rejected again")
+            }
+            if let failure = model.setupFailure {
+                sendingProblem(failure)
+            } else if !model.isOnline {
+                // The queue waits and sends on reconnect, so offline reads as
+                // status rather than as the error a failed send would report.
+                if model.pendingCount > 0 || model.accountNotice != nil {
+                    Label {
+                        Text("Offline — sending will resume when you reconnect.")
+                            .foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "wifi.slash")
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.footnote)
+                }
+            } else if let notice = model.accountNotice {
+                sendingProblem(notice)
+            }
+        } header: {
+            Text("Sending")
+        } footer: {
+            // Only while there is something to explain, so a healthy queue
+            // keeps the section to its two plain rows.
+            if model.failedCount > 0 {
+                Text("Last.fm rejected these, usually because of missing or unusual track details. Retry sends them once more.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// A problem the user has to act on, set apart from the footnotes.
+    private func sendingProblem(_ message: String) -> some View {
+        Label {
+            Text(message)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+        .font(.footnote)
     }
 }

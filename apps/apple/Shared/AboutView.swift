@@ -35,10 +35,19 @@ struct AboutView: View {
                 }
             }
 
+            // The Last.fm API terms ask for "powered by AudioScrobbler" credit
+            // and a link back to Last.fm; the official badge files are no
+            // longer published, so the credit is set as text.
             Section {
-                Text("Scrobbling uses the Last.fm API. Scrova is not affiliated with Last.fm.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Powered by AudioScrobbler")
+                        .font(.body.weight(.medium))
+                    Text("Scrobbles are sent to Last.fm through the Last.fm API. Scrova is not affiliated with or endorsed by Last.fm.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                Link("Visit Last.fm", destination: LastfmLinks.home)
             }
         }
         .navigationTitle("About Scrova")
