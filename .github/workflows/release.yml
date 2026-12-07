@@ -1,0 +1,373 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the leading v (for example 0.1.0)"
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    outputs:
+      signing: ${{ steps.signing.outputs.mode }}
+    env:
+      MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-release-apple-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-release-apple-${{ runner.os }}-
+      - name: Resolve version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          version="${version#v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid version: $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Determine signing
+        id: signing
+        run: |
+          if [ -n "$MACOS_CERTIFICATE_P12" ] &&
+            [ -n "$MACOS_CERTIFICATE_PASSWORD" ] &&
+            [ -n "$APPLE_TEAM_ID" ] &&
+            [ -n "$APPLE_ID" ] &&
+            [ -n "$APPLE_APP_PASSWORD" ]; then
+            echo "mode=developer-id" >> "$GITHUB_OUTPUT"
+            echo "macOS: Developer ID signing and notarization enabled." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "mode=ad-hoc" >> "$GITHUB_OUTPUT"
+            echo "::notice::Apple signing secrets are incomplete; producing an ad-hoc signed build."
+            echo "macOS: ad-hoc signing (no Apple Developer secrets configured)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Build Rust XCFramework
+        run: nix develop --command scripts/build-apple.sh
+      - name: Generate Xcode project
+        run: nix develop --command xcodegen --spec apps/apple/project.yml --project apps/apple
+      - name: Archive macOS app
+        run: |
+          xcodebuild -project apps/apple/Scrova.xcodeproj \
+            -scheme Scrova \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -archivePath "$RUNNER_TEMP/Scrova.xcarchive" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+      - name: Import Developer ID certificate
+        if: steps.signing.outputs.mode == 'developer-id'
+        run: |
+          keychain="$RUNNER_TEMP/build.keychain"
+          keychain_password="$(uuidgen)"
+          printf '%s' "$MACOS_CERTIFICATE_P12" | base64 -D > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" \
+            -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list \
+            -S apple-tool:,apple:,codesign: \
+            -s -k "$keychain_password" "$keychain" > /dev/null
+          keychains=()
+          while IFS= read -r entry; do
+            keychains+=("$(printf '%s' "$entry" | tr -d '"')")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$keychain" "${keychains[@]}"
+      - name: Sign app
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          app="$RUNNER_TEMP/Scrova.xcarchive/Products/Applications/Scrova.app"
+          if [ "$SIGNING_MODE" = developer-id ]; then
+            identity="$(security find-identity -v -p codesigning \
+              | sed -n 's/.*"\(Developer ID Application[^"]*\)"/\1/p' | head -n 1)"
+            if [ -z "$identity" ]; then
+              echo "No Developer ID Application identity found in the keychain." >&2
+              exit 1
+            fi
+            codesign --force --deep --options runtime --timestamp \
+              --entitlements apps/apple/macOS/Scrova.entitlements \
+              --sign "$identity" "$app"
+          else
+            codesign --force --deep --options runtime \
+              --entitlements apps/apple/macOS/Scrova.entitlements \
+              --sign - "$app"
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+      - name: Notarize app
+        if: steps.signing.outputs.mode == 'developer-id'
+        run: |
+          app="$RUNNER_TEMP/Scrova.xcarchive/Products/Applications/Scrova.app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/notarize-app.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize-app.zip" \
+            --apple-id "$APPLE_ID" \
+            --password "@env:APPLE_APP_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+      - name: Package ZIP and DMG
+        run: |
+          app="$RUNNER_TEMP/Scrova.xcarchive/Products/Applications/Scrova.app"
+          dist="$RUNNER_TEMP/dist"
+          mkdir -p "$dist" "$RUNNER_TEMP/dmg"
+          ditto -c -k --keepParent "$app" "$dist/Scrova-$VERSION-macOS.zip"
+          cp -R "$app" "$RUNNER_TEMP/dmg/"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          hdiutil create \
+            -volname "Scrova $VERSION" \
+            -srcfolder "$RUNNER_TEMP/dmg" \
+            -ov -format UDZO \
+            "$dist/Scrova-$VERSION-macOS.dmg"
+      - name: Notarize DMG
+        if: steps.signing.outputs.mode == 'developer-id'
+        run: |
+          xcrun notarytool submit "$RUNNER_TEMP/dist/Scrova-$VERSION-macOS.dmg" \
+            --apple-id "$APPLE_ID" \
+            --password "@env:APPLE_APP_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait
+          xcrun stapler staple "$RUNNER_TEMP/dist/Scrova-$VERSION-macOS.dmg"
+      - name: Verify version
+        run: |
+          plist="$RUNNER_TEMP/Scrova.xcarchive/Products/Applications/Scrova.app/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  ios:
+    name: iOS
+    runs-on: macos-latest
+    outputs:
+      signing: unsigned
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-release-ios-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-release-ios-${{ runner.os }}-
+      - name: Resolve version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          version="${version#v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid version: $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build Rust XCFramework
+        run: nix develop --command scripts/build-apple.sh
+      - name: Generate Xcode project
+        run: nix develop --command xcodegen --spec apps/apple/project.yml --project apps/apple
+      - name: Archive iOS app
+        run: |
+          xcodebuild -project apps/apple/Scrova.xcodeproj \
+            -scheme ScrovaiOS \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/ScrovaiOS.xcarchive" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+      # Signing and TestFlight upload will live here once the owner has an
+      # Apple Developer Program membership and an App Store Connect API key.
+      - name: Build unsigned IPA
+        run: |
+          app="$RUNNER_TEMP/ScrovaiOS.xcarchive/Products/Applications/Scrova.app"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/dist"
+          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/Scrova.app"
+          ditto -c -k --norsrc --keepParent \
+            "$RUNNER_TEMP/ipa/Payload" \
+            "$RUNNER_TEMP/dist/Scrova-$VERSION-iOS-unsigned.ipa"
+      - name: Verify version
+        run: |
+          plist="$RUNNER_TEMP/ScrovaiOS.xcarchive/Products/Applications/Scrova.app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    outputs:
+      signing: ${{ steps.signing.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-release-android-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-release-android-${{ runner.os }}-
+      - name: Resolve version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          version="${version#v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid version: $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Prepare signing
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] ||
+              [ -z "$ANDROID_KEY_ALIAS" ] ||
+              [ -z "$ANDROID_KEY_PASSWORD" ]; then
+              echo "ANDROID_KEYSTORE_BASE64 is set without the keystore password, alias, or key password." >&2
+              exit 1
+            fi
+            keystore="$RUNNER_TEMP/scrova-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            echo "ANDROID_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+            echo "mode=upload-key" >> "$GITHUB_OUTPUT"
+            echo "Android: signed with the upload key." >> "$GITHUB_STEP_SUMMARY"
+          else
+            if [ -n "$ANDROID_KEYSTORE_PASSWORD" ] ||
+              [ -n "$ANDROID_KEY_ALIAS" ] ||
+              [ -n "$ANDROID_KEY_PASSWORD" ]; then
+              echo "Android signing secrets are set without ANDROID_KEYSTORE_BASE64." >&2
+              exit 1
+            fi
+            echo "mode=debug-key" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Android keystore secret; signing the release with the debug key."
+            echo "Android: signed with the **debug key** (no keystore configured). These APKs cannot be upgraded to a later real-key build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Build Rust libraries and Kotlin bindings
+        run: nix develop --command scripts/build-android.sh
+      - name: Build APK and AAB
+        working-directory: apps/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease :app:bundleRelease \
+            -PversionName="$VERSION" \
+            -PversionCode="$GITHUB_RUN_NUMBER"
+      - name: Collect artifacts
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk \
+            "$RUNNER_TEMP/dist/Scrova-$VERSION-android.apk"
+          cp apps/android/app/build/outputs/bundle/release/app-release.aab \
+            "$RUNNER_TEMP/dist/Scrova-$VERSION-android.aab"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish draft release
+    if: github.ref_type == 'tag'
+    needs: [macos, ios, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/dist
+          merge-multiple: true
+      - name: Add checksums
+        working-directory: ${{ runner.temp }}/dist
+        run: sha256sum ./* > SHA256SUMS
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MACOS_SIGNING: ${{ needs.macos.outputs.signing }}
+          ANDROID_SIGNING: ${{ needs.android.outputs.signing }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          case "$MACOS_SIGNING" in
+            developer-id) macos_note="Developer ID signed and notarized." ;;
+            *) macos_note="Ad-hoc signed. Gatekeeper warns on first launch; see docs/release.md." ;;
+          esac
+          case "$ANDROID_SIGNING" in
+            upload-key) android_note="Signed with the release upload key." ;;
+            *) android_note="Signed with the **debug key**. Installable for testing only, and these installs cannot be upgraded to a real-key build later." ;;
+          esac
+          notes="## Signing
+
+          | Platform | Signing |
+          |---|---|
+          | macOS | $macos_note |
+          | iOS | Unsigned IPA; re-sign with AltStore, Sideloadly, or Xcode before installing. |
+          | Android | $android_note |
+
+          See docs/release.md for installation steps."
+          gh release create "$GITHUB_REF_NAME" \
+            --draft \
+            --generate-notes \
+            --title "Scrova $version" \
+            --notes "$notes" \
+            "$RUNNER_TEMP"/dist/*
