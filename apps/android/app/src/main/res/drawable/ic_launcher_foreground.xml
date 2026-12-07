@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Scrova mark from scripts/render-app-icon.swift: a quiet ring, the
+     listened half in amber, and the scrobble tick. Paths use the script's 1024
+     canvas (centre 512, radius 300, stroke 116) as outlines, because a vector
+     drawable cannot clear the gap around the tick the way the script does: the
+     ring and arc stop at x = 465 and 559 instead. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.0703125"
+        android:scaleY="0.0703125"
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:fillColor="#26FFFFFF"
+            android:pathData="M559,866.9A358,358 0,1 0,465 866.9L465,749.39A242,242 0,1 1,559 749.39Z" />
+        <path android:pathData="M512,154A358,358 0,0 1,559 866.9L559,749.39A242,242 0,0 0,512 270A58,58 0,0 1,512 154Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="512"
+                    android:startY="96"
+                    android:endX="512"
+                    android:endY="928">
+                    <item android:offset="0" android:color="#FFFFC65C" />
+                    <item android:offset="0.55" android:color="#FFFF8A3D" />
+                    <item android:offset="1" android:color="#FFFF5A4E" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M481,753A31,31 0,0 1,543 753L543,871A31,31 0,0 1,481 871Z" />
+    </group>
+</vector>
