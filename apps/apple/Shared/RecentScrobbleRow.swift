@@ -56,7 +56,7 @@ struct RecentScrobbleRow: View {
         }
         .accessibilityElement(children: .combine)
         .task(id: record.track) {
-            artwork = ArtworkCache.image(for: record.track)
+            artwork = await ArtworkCache.imageAsync(for: record.track)
         }
     }
 

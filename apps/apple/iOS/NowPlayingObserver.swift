@@ -25,6 +25,7 @@ final class NowPlayingObserver {
     private var leftWhilePlaying: PlaybackEvent?
     private var artworkItemID: MPMediaEntityPersistentID?
     private var artworkChangedAt = Date.distantPast
+    private var artworkLoading = false
     private static let artworkSettleTime: TimeInterval = 15
 
     var authorizationStatus: MPMediaLibraryAuthorizationStatus {
@@ -128,7 +129,21 @@ final class NowPlayingObserver {
             return
         }
         // 600pt covers the largest size the app draws at 3x without upscaling.
-        onArtwork?(item?.artwork?.image(at: CGSize(width: 600, height: 600)))
+        // Rendering happens off the main actor; polling can otherwise hitch the
+        // UI while a cover is being decoded.
+        guard !artworkLoading else { return }
+        artworkLoading = true
+        let requestedID = item?.persistentID
+        let artwork = ArtworkBox(value: item?.artwork)
+        Task { [weak self] in
+            let image = await Task.detached(priority: .userInitiated) {
+                artwork.value?.image(at: CGSize(width: 600, height: 600))
+            }.value
+            guard let self else { return }
+            self.artworkLoading = false
+            guard self.artworkItemID == requestedID else { return }
+            self.onArtwork?(image)
+        }
     }
 
     private func makeEvent(forcingPause: Bool) -> PlaybackEvent {
@@ -215,4 +230,10 @@ final class NowPlayingObserver {
         timer?.invalidate()
         timer = nil
     }
+}
+
+/// `MPMediaItemArtwork.image(at:)` is safe to call off the main actor, but the
+/// type is not marked `Sendable`; the artwork object is immutable.
+private struct ArtworkBox: @unchecked Sendable {
+    let value: MPMediaItemArtwork?
 }

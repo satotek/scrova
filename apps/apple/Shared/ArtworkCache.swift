@@ -22,7 +22,25 @@ enum ArtworkCache {
         return directory
     }()
 
+    /// Persists a thumbnail off the main actor. Thumbnailing and JPEG encoding
+    /// are visible work when they run between playback polls.
     static func store(_ image: CGImage, for track: Track) {
+        let work = StoreWork(image: image, track: track)
+        Task.detached(priority: .utility) {
+            storeSync(work.image, for: work.track)
+        }
+    }
+
+    /// Decodes a cached cover off the main actor; history rows call this from
+    /// their `.task` so scrolling does not decode JPEGs on the UI thread.
+    static func imageAsync(for track: Track) async -> CGImage? {
+        let work = TrackBox(track: track)
+        return await Task.detached(priority: .utility) {
+            imageSync(for: work.track)
+        }.value
+    }
+
+    private static func storeSync(_ image: CGImage, for track: Track) {
         guard let url = url(for: track),
               !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)),
               let thumbnail = thumbnail(of: image),
@@ -32,7 +50,7 @@ enum ArtworkCache {
         CGImageDestinationFinalize(destination)
     }
 
-    static func image(for track: Track) -> CGImage? {
+    private static func imageSync(for track: Track) -> CGImage? {
         guard let url = url(for: track),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil)
         else { return nil }
@@ -60,5 +78,16 @@ enum ArtworkCache {
         let digest = SHA256.hash(data: Data(key.lowercased().utf8))
         let name = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
         return directory?.appending(path: "\(name).jpg")
+    }
+
+    /// The FFI records are value types but are not marked `Sendable`; each is
+    /// immutable once created, so moving one to a utility task is safe.
+    private struct StoreWork: @unchecked Sendable {
+        let image: CGImage
+        let track: Track
+    }
+
+    private struct TrackBox: @unchecked Sendable {
+        let track: Track
     }
 }
