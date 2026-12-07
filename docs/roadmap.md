@@ -1,6 +1,6 @@
 # Scrova ロードマップ
 
-最終更新: 2026-11-08
+最終更新: 2026-12-07
 
 当面のゴールは **macOS で Apple Music の再生を取得し、Last.fm に Scrobble できる最小の縦断実装**。
 iOS はその直後に着手し、Android / Windows は FFI 境界を壊さないことだけを意識して後回しにする。
@@ -76,14 +76,14 @@ iOS はその直後に着手し、Android / Windows は FFI 境界を壊さな�
 
 - [x] Rust FFI の Windows ビルド（`x86_64-pc-windows-msvc`）
 - [x] WinUI 3 の最小雛形（unpackaged、.NET 10、Windows App SDK）
-- [x] カバーアート表示、設定ウィンドウ（プレースホルダー）、タイトルバーのテーマ追従
-- [ ] C# バインディング方式の決定
-  - `uniffi-bindgen-cs` の UniFFI 0.32 対応待ち（PR #176）。マージ・リリース後に採用判断
-  - それまでは Windows の UI / GSMTC 部分のみ先行して維持
-- [x] `GlobalSystemMediaTransportControlsSessionManager`
+- [x] カバーアート表示、設定ウィンドウ、タイトルバーのテーマ追従
+- [x] C# バインディング: `uniffi-bindgen-cs` v0.12.1+v0.32.2（library mode、`scripts/build-windows-bindings.{sh,ps1}`）
+- [x] `Scrova.Core`（WinUI 非依存の net10.0）と、macOS 上で Rust コアに対して回る `Scrova.Core.Tests`
+- [x] `GlobalSystemMediaTransportControlsSessionManager` → `Scrova.Core` への接続
   - [ ] Spotify / ブラウザ等の実再生で表示を確認
-- [ ] Rust コアとの接続（`scrova_ffi.dll` の配置、Session Key の保存）
-- [ ] システムトレイ常駐、スタートアップ登録
+- [ ] Windows 実機でのビルドと動作確認（実装済み・未検証）
+  - WinUI 画面、Last.fm サインイン、DPAPI での Session Key 保存
+  - システムトレイ常駐（`H.NotifyIcon.WinUI`）、スタートアップ登録（HKCU Run）
 
 ## 将来
 
