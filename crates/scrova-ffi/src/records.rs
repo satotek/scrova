@@ -66,6 +66,9 @@ pub enum DeliveryStatus {
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ScrobbleRecord {
+    /// Row id of the scrobble body, stable while the entry exists. The UI uses
+    /// it as a list identity so a new scrobble cannot shift every row.
+    pub id: i64,
     pub track: Track,
     pub started_at: SystemTime,
     pub timestamp_accuracy: TimestampAccuracy,
@@ -101,6 +104,7 @@ impl From<QueueItem> for ScrobbleRecord {
         let timestamp_accuracy = item.scrobble.timestamp_accuracy;
         let origin = item.scrobble.origin;
         Self {
+            id: item.scrobble_id,
             track: item.scrobble.track,
             started_at: item.scrobble.started_at,
             timestamp_accuracy,
