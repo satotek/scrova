@@ -9,7 +9,7 @@ Kotlin バインディング経由で呼び出します。
 - Android SDK（`ANDROID_HOME`、platform 37.1 / build-tools 36.0.0 付近）
 - 未設定なら `apps/android/local.properties` に `sdk.dir=...` を書く
 
-Gradle wrapper は Gradle 9.6.0 を使用します（AGP 9.4.1 の最小要件）。
+Gradle wrapper は Gradle 9.6.0 を使用します（AGP 9.5.3 の最小要件）。
 
 ## Rust ブリッジの生成
 
