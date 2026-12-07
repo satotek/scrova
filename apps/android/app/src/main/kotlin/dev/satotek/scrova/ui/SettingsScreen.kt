@@ -34,8 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.satotek.scrova.MainViewModel
+import dev.satotek.scrova.R
 import dev.satotek.scrova.account.SignInState
 
 @Composable
@@ -43,6 +45,7 @@ fun SettingsScreen(model: MainViewModel, onAbout: () -> Unit) {
     val state by model.signInState.collectAsState()
     val notice by model.signInNotice.collectAsState()
     val pending by model.pending.collectAsState()
+    val failed by model.failed.collectAsState()
     val recent by model.recent.collectAsState()
     val access by model.notificationAccess.collectAsState()
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
@@ -50,61 +53,75 @@ fun SettingsScreen(model: MainViewModel, onAbout: () -> Unit) {
     val activity = context as Activity
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         item {
-            SettingsSection("Last.fm") {
+            SettingsSection(stringResource(R.string.settings_section_lastfm)) {
                 when (val current = state) {
                     SignInState.SignedOut -> {
-                        Button(onClick = { model.signIn(activity) }, enabled = model.hasLastfmCredentials) { Text("Sign in to Last.fm") }
+                        Button(onClick = { model.signIn(activity) }, enabled = model.hasLastfmCredentials) { Text(stringResource(R.string.settings_sign_in)) }
                         if (!model.hasLastfmCredentials) {
-                            Text("This build has no Last.fm API key, so it cannot sign in.", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.settings_no_api_key), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     is SignInState.AwaitingApproval -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             LoadingIndicator(Modifier.size(40.dp))
-                            Text("Approve Scrova on Last.fm", modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.settings_approve), modifier = Modifier.weight(1f))
                         }
+                        // ButtonGroup's item builder is not composable, so labels resolve here.
+                        val reopen = stringResource(R.string.settings_reopen_approval)
+                        val cancel = stringResource(R.string.action_cancel)
                         ButtonGroup(overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) }) {
-                            clickableItem(onClick = { model.reopenApproval(activity) }, label = "Open approval page again")
-                            clickableItem(onClick = model::cancelSignIn, label = "Cancel")
+                            clickableItem(onClick = { model.reopenApproval(activity) }, label = reopen)
+                            clickableItem(onClick = model::cancelSignIn, label = cancel)
                         }
                     }
                     is SignInState.SignedIn -> {
-                        SettingsLink(current.username, "Open Last.fm profile") { openExternal(context, lastfmProfileUrl(current.username)) }
-                        TextButton(onClick = { confirmSignOut = true }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Sign out") }
+                        SettingsLink(current.username, stringResource(R.string.settings_open_profile)) { openExternal(context, lastfmProfileUrl(current.username)) }
+                        TextButton(onClick = { confirmSignOut = true }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.settings_sign_out)) }
                     }
                 }
             }
         }
         item {
-            SettingsSection("Sending") {
-                Text("Waiting to send: $pending", style = MaterialTheme.typography.bodyLarge)
-                FilledTonalButton(onClick = model::sendNow, enabled = pending > 0uL && state is SignInState.SignedIn) { Text("Send now") }
+            SettingsSection(stringResource(R.string.settings_section_sending)) {
+                Text(stringResource(R.string.settings_waiting, pending.toLong()), style = MaterialTheme.typography.bodyLarge)
+                FilledTonalButton(onClick = model::sendNow, enabled = pending > 0uL && state is SignInState.SignedIn) { Text(stringResource(R.string.action_send_now)) }
+                // Only while there is something to explain, so a healthy queue
+                // keeps the section to its plain rows.
+                if (failed > 0uL) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.settings_failed, failed.toLong()), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.settings_failed_detail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    // Retrying only re-queues; it is safe while signed out and
+                    // sends once an account is back.
+                    FilledTonalButton(onClick = model::retryFailed) { Text(stringResource(R.string.settings_retry_failed)) }
+                }
                 (notice ?: recent.firstNotNullOfOrNull { it.lastError })?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
         item {
-            SettingsSection("Permissions") {
-                Text("Notification access: ${if (access) "On" else "Off"}", style = MaterialTheme.typography.bodyLarge)
-                FilledTonalButton(onClick = { openNotificationSettings(context) }) { Text("Open settings") }
+            SettingsSection(stringResource(R.string.settings_section_permissions)) {
+                Text(stringResource(if (access) R.string.settings_access_on else R.string.settings_access_off), style = MaterialTheme.typography.bodyLarge)
+                FilledTonalButton(onClick = { openNotificationSettings(context) }) { Text(stringResource(R.string.settings_open_settings)) }
                 if (!access) {
-                    Text("If the switch is greyed out, open App info, tap ⋮ and choose Allow restricted settings.", style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { openAppInfo(context) }) { Text("Open App info") }
+                    Text(stringResource(R.string.restricted_settings_hint), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { openAppInfo(context) }) { Text(stringResource(R.string.action_open_app_info)) }
                 }
             }
         }
-        item { SettingsSection("About") { SettingsLink("About Scrova", onClick = onAbout) } }
+        item { SettingsSection(stringResource(R.string.settings_section_about)) { SettingsLink(stringResource(R.string.title_about), onClick = onAbout) } }
     }
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text("Sign out of Last.fm?") },
-            text = { Text("Scrobbles that are waiting to send stay on this device.") },
+            title = { Text(stringResource(R.string.settings_sign_out_title)) },
+            text = { Text(stringResource(R.string.settings_sign_out_body)) },
             confirmButton = {
-                TextButton(onClick = { confirmSignOut = false; model.signOut() }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Sign out") }
+                TextButton(onClick = { confirmSignOut = false; model.signOut() }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.settings_sign_out)) }
             },
-            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

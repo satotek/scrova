@@ -17,16 +17,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +42,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +59,9 @@ fun HomeScreen(model: MainViewModel, onHistory: () -> Unit, onSettings: () -> Un
     val recent by model.recent.collectAsState()
     val signIn by model.signInState.collectAsState()
     val access by model.notificationAccess.collectAsState()
+    val failed by model.failed.collectAsState()
+    // The count the user waved away; the card returns once it changes.
+    var dismissedFailed by rememberSaveable { mutableLongStateOf(0L) }
 
     // A fixed layout: this is the screen people glance at while listening, so
     // everything fits at once and the artwork gives way to the text instead of
@@ -63,10 +75,20 @@ fun HomeScreen(model: MainViewModel, onHistory: () -> Unit, onSettings: () -> Un
             AccessCard()
             return@Column
         }
+        // At most one notice, the most pressing first, so a bad moment never
+        // stacks cards on top of the artwork. Signed out, nothing can be
+        // retried anyway.
         if (signIn !is SignInState.SignedIn) {
             TextButton(onClick = onSettings, contentPadding = PaddingValues(0.dp)) {
-                Text("Sign in to Last.fm in Settings to send scrobbles.")
+                Text(stringResource(R.string.home_sign_in_prompt))
             }
+        } else if (failed > 0uL && failed.toLong() != dismissedFailed) {
+            FailedNotice(
+                count = failed.toLong(),
+                onRetry = model::retryFailed,
+                onSettings = onSettings,
+                onDismiss = { dismissedFailed = failed.toLong() },
+            )
         }
         val latest: (@Composable () -> Unit)? = recent.firstOrNull()?.let { record -> { LastScrobbled(record, onHistory) } }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -120,9 +142,9 @@ private fun NowPlayingSection(nowPlaying: NowPlaying?, modifier: Modifier = Modi
             // while saying nothing.
             Cover(null, 88, cornerDp = 12)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Nothing playing", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_nothing_playing), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    "Play something in any music app and it shows up here.",
+                    stringResource(R.string.home_nothing_playing_detail),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.outline,
                 )
@@ -159,7 +181,7 @@ private fun Artwork(nowPlaying: NowPlaying, modifier: Modifier) {
         // A dimmed cover reads as "paused" at a glance, without another label.
         if (paused) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
-            Icon(painterResource(R.drawable.ic_pause), contentDescription = "Paused", tint = Color.White, modifier = Modifier.size(44.dp))
+            Icon(painterResource(R.drawable.ic_pause), contentDescription = stringResource(R.string.home_paused), tint = Color.White, modifier = Modifier.size(44.dp))
         }
     }
 }
@@ -193,21 +215,62 @@ internal fun AccessCard() {
     val context = LocalContext.current
     Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Scrova can’t see your music apps yet", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.access_title), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Turn on notification access for Scrova. Android grants it so Scrova can read what " +
-                    "music apps are playing; Scrova does not read your notifications.",
+                stringResource(R.string.access_body),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Button(onClick = { openNotificationSettings(context) }) { Text("Open notification access settings") }
+            Button(onClick = { openNotificationSettings(context) }) { Text(stringResource(R.string.access_open_settings)) }
             // Sideloaded apps hit Android's restricted settings: the switch is
             // greyed out until the user allows it from App info.
             Text(
-                "If the switch is greyed out, open App info, tap ⋮ and choose Allow restricted settings.",
+                stringResource(R.string.restricted_settings_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = { openAppInfo(context) }) { Text("Open App info") }
+            TextButton(onClick = { openAppInfo(context) }) { Text(stringResource(R.string.action_open_app_info)) }
+        }
+    }
+}
+
+/**
+ * Scrobbles Last.fm rejected do not go out on their own, so the glance screen
+ * says so once. Retry is offered in place; the card itself leads to Settings,
+ * where the reason is explained.
+ */
+@Composable
+private fun FailedNotice(count: Long, onRetry: () -> Unit, onSettings: () -> Unit, onDismiss: () -> Unit) {
+    Card(
+        onClick = onSettings,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    pluralStringResource(R.plurals.home_failed_title, count.toInt(), count),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Text(
+                    stringResource(R.string.home_failed_detail),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton(onClick = onRetry, modifier = Modifier.padding(top = 6.dp)) {
+                    Text(stringResource(R.string.action_retry))
+                }
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_dismiss),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

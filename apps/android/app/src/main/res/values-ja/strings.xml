@@ -1,0 +1,88 @@
+<resources>
+    <!-- Shared -->
+    <string name="action_back">戻る</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_send_now">今すぐ送信</string>
+    <string name="action_retry">再送信</string>
+    <string name="action_open_on_lastfm">Last.fmで開く</string>
+    <string name="action_open_app_info">アプリ情報を開く</string>
+    <string name="action_dismiss">閉じる</string>
+    <string name="error_no_app">このリンクや設定を開けるアプリがありません。</string>
+    <string name="restricted_settings_hint">スイッチがグレー表示の場合は、アプリ情報を開いて ⋮ をタップし、「制限付き設定を許可」を選んでください。</string>
+
+    <!-- Navigation -->
+    <string name="nav_now_playing">再生中</string>
+    <string name="nav_history">履歴</string>
+    <string name="nav_settings">設定</string>
+    <string name="title_about">Scrovaについて</string>
+    <string name="title_privacy">プライバシーポリシー</string>
+    <string name="title_licenses">オープンソースライセンス</string>
+
+    <!-- Now playing -->
+    <string name="home_sign_in_prompt">Scrobbleを送信するには、設定でLast.fmにサインインしてください。</string>
+    <string name="home_nothing_playing">再生中の曲はありません</string>
+    <string name="home_nothing_playing_detail">音楽アプリで曲を再生すると、ここに表示されます。</string>
+    <string name="home_paused">一時停止中</string>
+    <plurals name="home_failed_title">
+        <item quantity="other">%1$d件をLast.fmに送信できませんでした</item>
+    </plurals>
+    <string name="home_failed_detail">Last.fmに拒否されました。再送信するか、設定を確認してください。</string>
+    <string name="access_title">Scrovaはまだ音楽アプリを認識できません</string>
+    <string name="access_body">Scrovaの通知へのアクセスをオンにしてください。Androidではこの許可により、音楽アプリで再生中の曲を読み取れるようになります。Scrovaが通知の内容を読むことはありません。</string>
+    <string name="access_open_settings">通知へのアクセス設定を開く</string>
+
+    <!-- Scrobble cards and timeline -->
+    <string name="scrobble_last">最後のScrobble</string>
+    <string name="scrobble_time_estimated">時刻は推定</string>
+    <string name="status_waiting">送信待ち</string>
+    <string name="status_ignored">Last.fmで無視されました</string>
+    <string name="status_not_sent">送信失敗</string>
+    <string name="timeline_scrobbled">Scrobble済み</string>
+    <string name="timeline_scrobbles_in">あと%1$sでScrobble</string>
+    <string name="timeline_too_short">短すぎるためScrobbleされません</string>
+    <string name="timeline_missing_details">曲名とアーティスト名がないためScrobbleできません</string>
+
+    <!-- History -->
+    <string name="history_today">今日</string>
+    <string name="history_yesterday">昨日</string>
+    <string name="history_day_pattern">M月d日(EEE)</string>
+    <string name="history_day_pattern_with_year">yyyy年M月d日(EEE)</string>
+    <plurals name="history_waiting">
+        <item quantity="other">送信待ち %1$d件</item>
+    </plurals>
+    <plurals name="history_failed">
+        <item quantity="other">送信失敗 %1$d件</item>
+    </plurals>
+    <string name="history_failed_detail">Last.fmに拒否されました。</string>
+    <string name="history_retry_description">送信に失敗したScrobbleを再送信</string>
+    <string name="history_empty">曲の半分、または4分間聴くと、ここに表示されます。</string>
+    <string name="history_load_error">履歴を読み込めませんでした。もう一度お試しください。</string>
+    <string name="history_try_again">再試行</string>
+
+    <!-- Settings -->
+    <string name="settings_sign_in">Last.fmにサインイン</string>
+    <string name="settings_no_api_key">このビルドにはLast.fmのAPIキーがないため、サインインできません。</string>
+    <string name="settings_approve">Last.fmでScrovaを承認してください</string>
+    <string name="settings_reopen_approval">承認ページをもう一度開く</string>
+    <string name="settings_open_profile">Last.fmのプロフィールを開く</string>
+    <string name="settings_sign_out">サインアウト</string>
+    <string name="settings_section_sending">送信</string>
+    <string name="settings_waiting">送信待ち: %1$d件</string>
+    <string name="settings_failed">送信失敗: %1$d件</string>
+    <string name="settings_failed_detail">Last.fmに拒否されました。多くは曲情報の不足や特殊な表記が原因です。再送信すると、もう一度送信します。</string>
+    <string name="settings_retry_failed">失敗分を再送信</string>
+    <string name="settings_section_permissions">権限</string>
+    <string name="settings_access_on">通知へのアクセス: オン</string>
+    <string name="settings_access_off">通知へのアクセス: オフ</string>
+    <string name="settings_open_settings">設定を開く</string>
+    <string name="settings_section_about">このアプリについて</string>
+    <string name="settings_sign_out_title">Last.fmからサインアウトしますか？</string>
+    <string name="settings_sign_out_body">送信待ちのScrobbleはこのデバイスに残ります。</string>
+
+    <!-- About -->
+    <string name="about_core_version">コア %1$s</string>
+    <string name="about_tagline">Scrovaは、再生した音楽をLast.fmのプロフィールに記録し続けます。</string>
+    <string name="about_powered_by_detail">ScrobbleはLast.fm APIを通じてLast.fmに送信されます。ScrovaはLast.fmと提携しておらず、Last.fmの承認を受けたものでもありません。</string>
+    <string name="licenses_intro">Scrovaは以下のオープンソースライブラリを使用しています。</string>
+    <string name="licenses_website">プロジェクトのウェブサイト</string>
+</resources>

@@ -23,7 +23,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.satotek.scrova.R
 import java.time.Duration
@@ -49,12 +52,13 @@ fun ScrobbleTimeline(progress: SessionProgress, accent: Color, modifier: Modifie
         }
     }
     val reading = Reading(progress, now)
+    val status = reading.status(progress, LocalResources.current)
     val duration = progress.track.duration?.toMillis()?.takeIf { it > 0 }
     val track = MaterialTheme.colorScheme.surfaceVariant
     val played = if (progress.scrobbled) accent else MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(
-        modifier = modifier.semantics { contentDescription = reading.status(progress) },
+        modifier = modifier.semantics { contentDescription = status },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (duration != null) {
@@ -79,9 +83,9 @@ fun ScrobbleTimeline(progress: SessionProgress, accent: Color, modifier: Modifie
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 if (progress.scrobbled) {
                     Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = accent, modifier = Modifier.height(14.dp))
-                    Text("Scrobbled", style = style, color = accent)
+                    Text(stringResource(R.string.timeline_scrobbled), style = style, color = accent)
                 } else {
-                    Text(reading.status(progress), style = style, color = muted)
+                    Text(status, style = style, color = muted)
                 }
             }
             Text(duration?.let(::clock) ?: "", style = style, color = muted)
@@ -113,11 +117,11 @@ private class Reading(progress: SessionProgress, now: Instant) {
         }
     }
 
-    fun status(progress: SessionProgress): String = when {
-        progress.scrobbled -> "Scrobbled"
-        remainingMillis != null -> "Scrobbles in ${clock(remainingMillis)}"
-        (progress.track.duration?.seconds ?: Long.MAX_VALUE) <= 30 -> "Too short to scrobble"
-        else -> "Can’t scrobble without a title and artist"
+    fun status(progress: SessionProgress, resources: Resources): String = when {
+        progress.scrobbled -> resources.getString(R.string.timeline_scrobbled)
+        remainingMillis != null -> resources.getString(R.string.timeline_scrobbles_in, clock(remainingMillis))
+        (progress.track.duration?.seconds ?: Long.MAX_VALUE) <= 30 -> resources.getString(R.string.timeline_too_short)
+        else -> resources.getString(R.string.timeline_missing_details)
     }
 }
 

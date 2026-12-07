@@ -18,6 +18,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.satotek.scrova.BuildConfig
+import dev.satotek.scrova.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -35,20 +37,32 @@ import uniffi.scrova_ffi.coreVersion
 
 @Composable
 fun AboutScreen(onPrivacy: () -> Unit, onLicenses: () -> Unit) {
+    val context = LocalContext.current
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item {
-            Text("Scrova", style = MaterialTheme.typography.headlineLarge)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
             Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyLarge)
-            Text("Core ${coreVersion()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.about_core_version, coreVersion()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        item { Text("Scrova keeps your Last.fm profile up to date with the music you play.", style = MaterialTheme.typography.bodyLarge) }
+        item { Text(stringResource(R.string.about_tagline), style = MaterialTheme.typography.bodyLarge) }
         item {
             Column {
-                SettingsLink("Privacy policy", onClick = onPrivacy)
-                SettingsLink("Open-source licenses", onClick = onLicenses)
+                SettingsLink(stringResource(R.string.title_privacy), onClick = onPrivacy)
+                SettingsLink(stringResource(R.string.title_licenses), onClick = onLicenses)
             }
         }
-        item { Text("Scrobbling uses the Last.fm API. Scrova is not affiliated with Last.fm.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // The Last.fm API terms ask for "powered by AudioScrobbler" credit and a
+        // link back to Last.fm; the official badge files are no longer
+        // published, so the credit is set as text.
+        item {
+            Column {
+                SettingsLink(
+                    stringResource(R.string.about_powered_by),
+                    supporting = stringResource(R.string.about_powered_by_detail),
+                    onClick = { openExternal(context, "https://www.last.fm") },
+                )
+            }
+        }
     }
 }
 
@@ -112,13 +126,13 @@ fun LicensesScreen() {
         }
     }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("Scrova is built with these open-source libraries.", style = MaterialTheme.typography.bodyLarge) }
+        item { Text(stringResource(R.string.licenses_intro), style = MaterialTheme.typography.bodyLarge) }
         items(entries.orEmpty()) { entry ->
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("${entry.name} ${entry.version}", style = MaterialTheme.typography.titleMedium)
                 Text(entry.license, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (entry.repository.startsWith("https://")) {
-                    TextButton(onClick = { openExternal(context, entry.repository) }, contentPadding = PaddingValues(0.dp)) { Text("Project website") }
+                    TextButton(onClick = { openExternal(context, entry.repository) }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.licenses_website)) }
                 }
             }
             HorizontalDivider()

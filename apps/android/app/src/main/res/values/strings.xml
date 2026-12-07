@@ -1,3 +1,97 @@
 <resources>
-    <string name="app_name">Scrova</string>
+    <string name="app_name" translatable="false">Scrova</string>
+
+    <!-- Shared -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_send_now">Send now</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_open_on_lastfm">Open on Last.fm</string>
+    <string name="action_open_app_info">Open App info</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="error_no_app">No app can open this link or setting.</string>
+    <string name="restricted_settings_hint">If the switch is greyed out, open App info, tap ⋮ and choose Allow restricted settings.</string>
+
+    <!-- Navigation -->
+    <string name="nav_now_playing">Now playing</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+    <string name="title_about">About Scrova</string>
+    <string name="title_privacy">Privacy policy</string>
+    <string name="title_licenses">Open-source licenses</string>
+
+    <!-- Now playing -->
+    <string name="home_sign_in_prompt">Sign in to Last.fm in Settings to send scrobbles.</string>
+    <string name="home_nothing_playing">Nothing playing</string>
+    <string name="home_nothing_playing_detail">Play something in any music app and it shows up here.</string>
+    <string name="home_paused">Paused</string>
+    <plurals name="home_failed_title">
+        <item quantity="one">%1$d not sent to Last.fm</item>
+        <item quantity="other">%1$d not sent to Last.fm</item>
+    </plurals>
+    <string name="home_failed_detail">Last.fm rejected them. Retry, or see Settings.</string>
+    <string name="access_title">Scrova can’t see your music apps yet</string>
+    <string name="access_body">Turn on notification access for Scrova. Android grants it so Scrova can read what music apps are playing; Scrova does not read your notifications.</string>
+    <string name="access_open_settings">Open notification access settings</string>
+
+    <!-- Scrobble cards and timeline -->
+    <string name="scrobble_last">Last scrobbled</string>
+    <string name="scrobble_time_estimated">Time estimated</string>
+    <string name="status_waiting">Waiting to send</string>
+    <string name="status_ignored">Ignored by Last.fm</string>
+    <string name="status_not_sent">Not sent</string>
+    <string name="timeline_scrobbled">Scrobbled</string>
+    <string name="timeline_scrobbles_in">Scrobbles in %1$s</string>
+    <string name="timeline_too_short">Too short to scrobble</string>
+    <string name="timeline_missing_details">Can’t scrobble without a title and artist</string>
+
+    <!-- History -->
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <!-- java.time.format.DateTimeFormatter patterns for day headers. -->
+    <string name="history_day_pattern">EEE, MMM d</string>
+    <string name="history_day_pattern_with_year">EEE, MMM d, yyyy</string>
+    <plurals name="history_waiting">
+        <item quantity="one">%1$d waiting to send</item>
+        <item quantity="other">%1$d waiting to send</item>
+    </plurals>
+    <plurals name="history_failed">
+        <item quantity="one">%1$d not sent</item>
+        <item quantity="other">%1$d not sent</item>
+    </plurals>
+    <string name="history_failed_detail">Last.fm rejected these.</string>
+    <string name="history_retry_description">Retry failed scrobbles</string>
+    <string name="history_empty">Tracks appear here once you\'ve listened to half of them, or four minutes.</string>
+    <string name="history_load_error">Could not load history. Try again.</string>
+    <string name="history_try_again">Try again</string>
+
+    <!-- Settings -->
+    <string name="settings_section_lastfm" translatable="false">Last.fm</string>
+    <string name="settings_sign_in">Sign in to Last.fm</string>
+    <string name="settings_no_api_key">This build has no Last.fm API key, so it cannot sign in.</string>
+    <string name="settings_approve">Approve Scrova on Last.fm</string>
+    <string name="settings_reopen_approval">Open approval page again</string>
+    <string name="settings_open_profile">Open Last.fm profile</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_section_sending">Sending</string>
+    <string name="settings_waiting">Waiting to send: %1$d</string>
+    <string name="settings_failed">Not sent: %1$d</string>
+    <string name="settings_failed_detail">Last.fm rejected these, usually because of missing or unusual track details. Retry sends them once more.</string>
+    <string name="settings_retry_failed">Retry failed</string>
+    <string name="settings_section_permissions">Permissions</string>
+    <string name="settings_access_on">Notification access: On</string>
+    <string name="settings_access_off">Notification access: Off</string>
+    <string name="settings_open_settings">Open settings</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_sign_out_title">Sign out of Last.fm?</string>
+    <string name="settings_sign_out_body">Scrobbles that are waiting to send stay on this device.</string>
+
+    <!-- About -->
+    <string name="about_core_version">Core %1$s</string>
+    <string name="about_tagline">Scrova keeps your Last.fm profile up to date with the music you play.</string>
+    <!-- Credit wording asked for by the Last.fm API terms; kept as is. -->
+    <string name="about_powered_by" translatable="false">Powered by AudioScrobbler</string>
+    <string name="about_powered_by_detail">Scrobbles are sent to Last.fm through the Last.fm API. Scrova is not affiliated with or endorsed by Last.fm.</string>
+    <string name="licenses_intro">Scrova is built with these open-source libraries.</string>
+    <string name="licenses_website">Project website</string>
 </resources>

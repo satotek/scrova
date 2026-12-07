@@ -2,6 +2,7 @@ package dev.satotek.scrova.ui
 
 import android.graphics.Bitmap
 import android.text.format.DateUtils
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.satotek.scrova.R
@@ -63,12 +65,13 @@ fun RecentScrobbleCard(record: ScrobbleRecord, modifier: Modifier = Modifier) {
         DateUtils.FORMAT_ABBREV_RELATIVE,
     ).toString()
     val status = status(record.status)
+    val openLabel = stringResource(R.string.action_open_on_lastfm)
 
     Card(
         modifier = modifier.fillMaxWidth().combinedClickable(
             onClick = {},
             onLongClick = if (record.status is DeliveryStatus.Submitted) ({ menu = true }) else null,
-            onLongClickLabel = "Open on Last.fm",
+            onLongClickLabel = openLabel,
         ),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -87,12 +90,12 @@ fun RecentScrobbleCard(record: ScrobbleRecord, modifier: Modifier = Modifier) {
                     val small = MaterialTheme.typography.labelSmall
                     Text(when_, style = small, color = MaterialTheme.colorScheme.outline)
                     if (record.timestampAccuracy == TimestampAccuracy.ESTIMATED) {
-                        Text("Time estimated", style = small, color = MaterialTheme.colorScheme.outline)
+                        Text(stringResource(R.string.scrobble_time_estimated), style = small, color = MaterialTheme.colorScheme.outline)
                     }
-                    status?.let { (text, color) -> Text(text, style = small, color = color ?: MaterialTheme.colorScheme.onSurfaceVariant) }
+                    status?.let { (text, color) -> Text(stringResource(text), style = small, color = color ?: MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Open on Last.fm") }, onClick = {
+                    DropdownMenuItem(text = { Text(openLabel) }, onClick = {
                         menu = false
                         openExternal(context, lastfmTrackUrl(record.track.artist, record.track.title))
                     })
@@ -113,10 +116,10 @@ internal fun LastScrobbled(record: ScrobbleRecord, onClick: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(artwork, 40)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Last scrobbled", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.scrobble_last), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(record.track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(relative, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                status(record.status)?.let { Text(it.first, style = MaterialTheme.typography.labelSmall, color = it.second ?: MaterialTheme.colorScheme.onSurfaceVariant) }
+                status(record.status)?.let { Text(stringResource(it.text), style = MaterialTheme.typography.labelSmall, color = it.color ?: MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -140,9 +143,11 @@ fun Cover(bitmap: Bitmap?, sizeDp: Int, modifier: Modifier = Modifier, cornerDp:
     }
 }
 
-private fun status(status: DeliveryStatus): Pair<String, Color?>? = when (status) {
-    is DeliveryStatus.Pending, is DeliveryStatus.Sending -> "Waiting to send" to null
+private data class StatusLabel(@StringRes val text: Int, val color: Color?)
+
+private fun status(status: DeliveryStatus): StatusLabel? = when (status) {
+    is DeliveryStatus.Pending, is DeliveryStatus.Sending -> StatusLabel(R.string.status_waiting, null)
     is DeliveryStatus.Submitted -> null
-    is DeliveryStatus.Ignored -> "Ignored by Last.fm" to Color(0xFFE08A00)
-    is DeliveryStatus.Failed -> "Not sent" to Color(0xFFD93025)
+    is DeliveryStatus.Ignored -> StatusLabel(R.string.status_ignored, Color(0xFFE08A00))
+    is DeliveryStatus.Failed -> StatusLabel(R.string.status_not_sent, Color(0xFFD93025))
 }

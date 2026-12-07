@@ -2,6 +2,7 @@
 
 package dev.satotek.scrova.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -27,11 +29,11 @@ import androidx.navigation.compose.rememberNavController
 import dev.satotek.scrova.MainViewModel
 import dev.satotek.scrova.R
 
-private data class Destination(val route: String, val title: String, val icon: Int)
+private data class Destination(val route: String, @StringRes val title: Int, val icon: Int)
 private val tabs = listOf(
-    Destination("now", "Now playing", R.drawable.ic_music_note),
-    Destination("history", "History", R.drawable.ic_history),
-    Destination("settings", "Settings", R.drawable.ic_settings),
+    Destination("now", R.string.nav_now_playing, R.drawable.ic_music_note),
+    Destination("history", R.string.nav_history, R.drawable.ic_history),
+    Destination("settings", R.string.nav_settings, R.drawable.ic_settings),
 )
 
 @Composable
@@ -40,9 +42,9 @@ fun ScrovaApp(model: MainViewModel) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "now"
     val title = tabs.find { it.route == route }?.title ?: when (route) {
-        "about" -> "About Scrova"
-        "privacy" -> "Privacy policy"
-        else -> "Open-source licenses"
+        "about" -> R.string.title_about
+        "privacy" -> R.string.title_privacy
+        else -> R.string.title_licenses
     }
     fun selectTab(target: String) {
         nav.navigate(target) {
@@ -55,11 +57,11 @@ fun ScrovaApp(model: MainViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                title = { Text(stringResource(title)) },
                 navigationIcon = {
                     if (tabs.none { it.route == route }) {
                         IconButton(onClick = { nav.popBackStack() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
                     }
                 },
@@ -73,7 +75,7 @@ fun ScrovaApp(model: MainViewModel) {
                             selected = route == tab.route,
                             onClick = { selectTab(tab.route) },
                             icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                            label = { Text(tab.title) },
+                            label = { Text(stringResource(tab.title)) },
                         )
                     }
                 }

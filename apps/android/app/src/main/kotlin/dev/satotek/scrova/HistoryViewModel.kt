@@ -1,6 +1,7 @@
 package dev.satotek.scrova
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -19,7 +20,7 @@ data class HistoryState(
     val loading: Boolean = false,
     val refreshing: Boolean = false,
     val hasMore: Boolean = true,
-    val error: String? = null,
+    @StringRes val error: Int? = null,
 )
 
 class HistoryViewModel(app: Application) : AndroidViewModel(app) {
@@ -59,7 +60,7 @@ class HistoryViewModel(app: Application) : AndroidViewModel(app) {
                 mutableState.value = mutableState.value.copy(
                     loading = false,
                     refreshing = false,
-                    error = "Could not load history. Try again.",
+                    error = R.string.history_load_error,
                 )
             }
         }

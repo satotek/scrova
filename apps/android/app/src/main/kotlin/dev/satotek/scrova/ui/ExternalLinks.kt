@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import dev.satotek.scrova.R
 import dev.satotek.scrova.playback.MediaObserverService
 
 internal fun lastfmTrackUrl(artist: String, title: String): String =
@@ -40,6 +41,6 @@ private fun launch(context: Context, intent: Intent, notify: Boolean = true): Bo
     context.startActivity(intent)
     true
 } catch (_: android.content.ActivityNotFoundException) {
-    if (notify) Toast.makeText(context, "No app can open this link or setting.", Toast.LENGTH_SHORT).show()
+    if (notify) Toast.makeText(context, context.getString(R.string.error_no_app), Toast.LENGTH_SHORT).show()
     false
 }

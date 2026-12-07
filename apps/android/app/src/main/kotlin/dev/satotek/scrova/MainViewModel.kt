@@ -33,6 +33,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val pendingState = MutableStateFlow(0uL)
     val pending: StateFlow<ULong> = pendingState.asStateFlow()
 
+    private val failedState = MutableStateFlow(0uL)
+    /** Scrobbles Last.fm rejected permanently; retry is a user action. */
+    val failed: StateFlow<ULong> = failedState.asStateFlow()
+
     private val accessState = MutableStateFlow(false)
     /** Whether notification access is switched on for Scrova in system settings. */
     val notificationAccess: StateFlow<Boolean> = accessState.asStateFlow()
@@ -68,16 +72,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() = viewModelScope.launch { signIn.signOut() }
     fun sendNow() = FlushScheduler.flushSoon(getApplication())
 
-    private fun refreshQueue() {
-        if (queueRefresh?.isActive == true) return
+    /** Returns rejected scrobbles to the queue and asks WorkManager to send them. */
+    fun retryFailed() {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { scrova.retryFailed() }
+            }
+            refreshQueue(force = true)
+            sendNow()
+        }
+    }
+
+    private fun refreshQueue(force: Boolean = false) {
+        if (!force && queueRefresh?.isActive == true) return
         queueRefresh = viewModelScope.launch {
             runCatching {
                 // SQLite work must not block navigation or the progress animation.
-                val (records, count) = withContext(Dispatchers.IO) {
-                    scrova.recentScrobbles(RECENT_LIMIT) to scrova.pendingCount()
+                val snapshot = withContext(Dispatchers.IO) {
+                    Triple(
+                        scrova.recentScrobbles(RECENT_LIMIT),
+                        scrova.pendingCount(),
+                        scrova.failedCount(),
+                    )
                 }
-                recentState.value = records
-                pendingState.value = count
+                recentState.value = snapshot.first
+                pendingState.value = snapshot.second
+                failedState.value = snapshot.third
             }
         }
     }
