@@ -56,6 +56,13 @@ Last.fm API credentials are not committed. Copy
 `apps/apple/Config/Secrets.example.xcconfig` to `Secrets.xcconfig` and fill in
 your own key from <https://www.last.fm/api/account/create>.
 
+## Releases
+
+Release artifacts are built by GitHub Actions from `v*` tags.
+See [docs/release.md](docs/release.md) for the tag flow, the artifacts each
+platform produces, how to install unsigned builds, and the signing secrets to
+add later.
+
 ## License
 
 MIT OR Apache-2.0
