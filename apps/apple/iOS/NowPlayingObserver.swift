@@ -92,7 +92,13 @@ final class NowPlayingObserver {
         guard let left = leftWhilePlaying, let leftTrack = left.track else { return }
         let current = Self.track(from: player.nowPlayingItem)
         let sameTrack = current.map { Self.isSameTrack($0, leftTrack) } ?? false
-        if !sameTrack || player.playbackState == .stopped {
+        // Same track: never close it here, even if the player briefly reports
+        // stopped while returning. The engine caps the gap by how far the
+        // playhead moved, so time spent paused or stalled stays uncounted,
+        // while music that played in the background is credited. Sending a
+        // pause first would mark the whole gap as paused and push the
+        // scrobble mark forward by the time spent away.
+        if !sameTrack {
             onEvent?(left)
         }
     }
