@@ -1,6 +1,6 @@
 # Scrova ロードマップ
 
-最終更新: 2026-10-25
+最終更新: 2026-11-08
 
 当面のゴールは **macOS で Apple Music の再生を取得し、Last.fm に Scrobble できる最小の縦断実装**。
 iOS はその直後に着手し、Android / Windows は FFI 境界を壊さないことだけを意識して後回しにする。
@@ -48,11 +48,18 @@ iOS はその直後に着手し、Android / Windows は FFI 境界を壊さな�
 - [ ] 履歴復旧
   - [x] ライブラリ曲: `MPMediaItem.playCount` / `lastPlayedDate` の差分（起動時と `BGAppRefreshTask`）
   - [ ] 実機で `lastPlayedDate` の更新タイミングを確かめる
-  - [ ] 他デバイス分: `MusicRecentlyPlayedRequest`（再生日時なし → 確認待ちにしてから送る）
-- [x] `BGAppRefreshTask` で `flush()`（履歴復旧は未実装）
+  - [x] 他デバイス分: `MusicRecentlyPlayedRequest`（再生日時なし → 推定として送信）
+- [x] `BGAppRefreshTask` で履歴復旧と `flush()`
 - [x] 実機での通し確認（ログイン、ライブ監視、Scrobble 送信）
 - [x] アルバムアートと Scrobble までの残り時間の表示（macOS / iOS 共通）
-- [ ] Scrobble 履歴・設定 UI
+- [x] Scrobble 履歴・設定 UI
+- [x] 送信に失敗した Scrobble の表示と手動再送
+- [x] 通信復帰時の自動送信（`NWPathMonitor`）
+- [x] アプリアイコン、アプリ全体のアクセントカラー、Privacy Manifest
+- [x] アートワークのデコードとサムネイル生成をメインスレッドから外す
+- [x] Swift / Rust のビルドとテストを回す CI
+- [x] 日本語ローカライズ（Apple は `ja.lproj`、Android は `values-ja`）
+- [ ] Dynamic Type の最大サイズでのレイアウト確認と調整
 
 ## Phase 4 — Android
 
@@ -67,9 +74,16 @@ iOS はその直後に着手し、Android / Windows は FFI 境界を壊さな�
 
 ## Phase 5 — Windows
 
-- [ ] C# バインディング方式の決定（`uniffi-bindgen-cs` か手書き C ABI）
-- [ ] `GlobalSystemMediaTransportControlsSessionManager`
-- [ ] WinUI 3、システムトレイ常駐、スタートアップ登録
+- [x] Rust FFI の Windows ビルド（`x86_64-pc-windows-msvc`）
+- [x] WinUI 3 の最小雛形（unpackaged、.NET 10、Windows App SDK）
+- [x] カバーアート表示、設定ウィンドウ（プレースホルダー）、タイトルバーのテーマ追従
+- [ ] C# バインディング方式の決定
+  - `uniffi-bindgen-cs` の UniFFI 0.32 対応待ち（PR #176）。マージ・リリース後に採用判断
+  - それまでは Windows の UI / GSMTC 部分のみ先行して維持
+- [x] `GlobalSystemMediaTransportControlsSessionManager`
+  - [ ] Spotify / ブラウザ等の実再生で表示を確認
+- [ ] Rust コアとの接続（`scrova_ffi.dll` の配置、Session Key の保存）
+- [ ] システムトレイ常駐、スタートアップ登録
 
 ## 将来
 

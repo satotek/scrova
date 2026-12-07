@@ -4,14 +4,15 @@ Cross-platform music scrobbler for Last.fm. The scrobbling logic is written once
 in Rust; each platform observes playback with its native APIs and provides a
 native UI.
 
-Status: early development. macOS (Apple Music) comes first, then iOS.
+Status: early development. macOS and iOS scrobble Apple Music; Android and
+Windows are in progress.
 
 | Platform | Playback source | UI | Status |
 |---|---|---|---|
 | macOS | Music.app via Apple Events | SwiftUI menu bar app | in progress |
-| iOS | MediaPlayer / MusicKit | SwiftUI | planned |
-| Android | MediaSession | Jetpack Compose | planned |
-| Windows | GSMTC | WinUI 3 | planned |
+| iOS | MediaPlayer / MusicKit | SwiftUI | in progress |
+| Android | MediaSession | Jetpack Compose | in progress |
+| Windows | GSMTC | WinUI 3 | scaffold |
 
 ## Layout
 
@@ -25,8 +26,13 @@ crates/
 apps/apple/
   ScrovaKit/             Swift package wrapping the Rust core (XCFramework)
   macOS/                 menu bar app
+  iOS/                   iPhone and iPad app
+  Shared/                views shared by the Apple apps
+apps/android/            Jetpack Compose app
+apps/windows/            WinUI 3 app (scaffold)
 docs/                    architecture, platform notes, roadmap, research
 scripts/build-apple.sh   builds ScrovaFFI.xcframework and Swift bindings
+scripts/build-android.sh builds the Android library and Kotlin bindings
 ```
 
 See [docs/architecture.md](docs/architecture.md),
@@ -35,7 +41,9 @@ See [docs/architecture.md](docs/architecture.md),
 
 ## Development
 
-Requirements: Nix with flakes and direnv, Xcode 27.
+Requirements: Nix with flakes and direnv, Xcode 27. Windows builds need
+Visual Studio 2026 with the Windows App SDK workload and .NET 10; see
+[apps/windows/README.md](apps/windows/README.md).
 
 ```sh
 direnv allow                       # Rust toolchain with Apple targets, xcodegen
