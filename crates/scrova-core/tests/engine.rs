@@ -504,6 +504,26 @@ fn reopening_on_a_paused_track_does_not_scrobble_again() {
 }
 
 #[test]
+fn returning_to_the_same_track_credits_the_time_away() {
+    let mut engine = ScrobbleEngine::default();
+    let t = track("a", Some(200));
+
+    // Last foreground poll at 10s, then the iOS app is suspended for 70s
+    // while Music keeps playing. No synthetic pause is sent for the same
+    // track, so the playhead movement must count as listening.
+    let out = run(
+        &mut engine,
+        [
+            ev(&t, PlaybackState::Playing, 10, 0),
+            ev(&t, PlaybackState::Playing, 80, 70),
+        ],
+    );
+
+    assert!(scrobbles(&out).is_empty());
+    assert_eq!(engine.progress(SOURCE).unwrap().played, secs(80));
+}
+
+#[test]
 fn a_track_found_after_time_away_is_joined_midway() {
     // The iOS app returns from the background to a different track.
     let mut engine = ScrobbleEngine::default();
