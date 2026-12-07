@@ -74,6 +74,20 @@ jobs:
         run: nix develop --command scripts/build-apple.sh
       - name: Generate Xcode project
         run: nix develop --command xcodegen --spec apps/apple/project.yml --project apps/apple
+      - name: Write Last.fm API credentials
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SHARED_SECRET: ${{ secrets.LASTFM_SHARED_SECRET }}
+        # Base.xcconfig includes Secrets.xcconfig, which is gitignored; without it
+        # the app builds but cannot sign in to Last.fm.
+        run: |
+          if [ -n "$LASTFM_API_KEY" ] && [ -n "$LASTFM_SHARED_SECRET" ]; then
+            printf 'LASTFM_API_KEY = %s\nLASTFM_SHARED_SECRET = %s\n' \
+              "$LASTFM_API_KEY" "$LASTFM_SHARED_SECRET" > apps/apple/Config/Secrets.xcconfig
+          else
+            echo "::warning::LASTFM_API_KEY / LASTFM_SHARED_SECRET are not set; this build cannot sign in to Last.fm."
+            echo "Last.fm API credentials missing: sign-in is disabled in this build." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Archive macOS app
         run: |
           xcodebuild -project apps/apple/Scrova.xcodeproj \
@@ -207,6 +221,20 @@ jobs:
         run: nix develop --command scripts/build-apple.sh
       - name: Generate Xcode project
         run: nix develop --command xcodegen --spec apps/apple/project.yml --project apps/apple
+      - name: Write Last.fm API credentials
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SHARED_SECRET: ${{ secrets.LASTFM_SHARED_SECRET }}
+        # Base.xcconfig includes Secrets.xcconfig, which is gitignored; without it
+        # the app builds but cannot sign in to Last.fm.
+        run: |
+          if [ -n "$LASTFM_API_KEY" ] && [ -n "$LASTFM_SHARED_SECRET" ]; then
+            printf 'LASTFM_API_KEY = %s\nLASTFM_SHARED_SECRET = %s\n' \
+              "$LASTFM_API_KEY" "$LASTFM_SHARED_SECRET" > apps/apple/Config/Secrets.xcconfig
+          else
+            echo "::warning::LASTFM_API_KEY / LASTFM_SHARED_SECRET are not set; this build cannot sign in to Last.fm."
+            echo "Last.fm API credentials missing: sign-in is disabled in this build." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Archive iOS app
         run: |
           xcodebuild -project apps/apple/Scrova.xcodeproj \
@@ -300,6 +328,19 @@ jobs:
             echo "mode=debug-key" >> "$GITHUB_OUTPUT"
             echo "::notice::No Android keystore secret; signing the release with the debug key."
             echo "Android: signed with the **debug key** (no keystore configured). These APKs cannot be upgraded to a later real-key build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Write Last.fm API credentials
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SHARED_SECRET: ${{ secrets.LASTFM_SHARED_SECRET }}
+        # app/build.gradle.kts reads them from the gitignored local.properties.
+        run: |
+          if [ -n "$LASTFM_API_KEY" ] && [ -n "$LASTFM_SHARED_SECRET" ]; then
+            printf 'lastfm.apiKey=%s\nlastfm.sharedSecret=%s\n' \
+              "$LASTFM_API_KEY" "$LASTFM_SHARED_SECRET" >> apps/android/local.properties
+          else
+            echo "::warning::LASTFM_API_KEY / LASTFM_SHARED_SECRET are not set; this build cannot sign in to Last.fm."
+            echo "Last.fm API credentials missing: sign-in is disabled in this build." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Build Rust libraries and Kotlin bindings
         run: nix develop --command scripts/build-android.sh

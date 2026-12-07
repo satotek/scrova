@@ -81,6 +81,22 @@ keystore の secrets が未設定の間は **debug 鍵**で署名される。動
 値はログに出さない。ワークフローは secrets の有無だけを見て署名方法を
 切り替える。
 
+### Last.fm の API キー（最初に設定する）
+
+| Secret | 値 |
+|---|---|
+| `LASTFM_API_KEY` | Last.fm の API アカウントの API key |
+| `LASTFM_SHARED_SECRET` | 同じアカウントの Shared secret |
+
+ストアのアカウントと違って無料で取れ、これが無いと配布した版で Last.fm に
+ログインできない。ワークフローは Apple では `apps/apple/Config/Secrets.xcconfig`、
+Android では `apps/android/local.properties` をビルド前に書き出す。未設定でも
+ビルドは通り、job summary に警告が出る。
+
+Shared secret はアプリのバイナリに入るので、配布物から取り出せる。Last.fm の
+Desktop 認証はこの前提の仕組みで、漏れても困るのは API の利用枠だけ
+（ユーザーの Session Key とは別物）。
+
 ### macOS の Developer ID 署名と notarization
 
 Apple Developer Program に加入したあと、必要なものを揃える。
@@ -155,10 +171,3 @@ cd apps/android
 ```
 
 `ANDROID_KEYSTORE_PATH` などの環境変数でもよい。
-
-### 既知の制約
-
-Last.fm の API キーは CI に渡していない。そのため、ここで作った成果物は
-ログインできない。配布用に組み込むには、`LASTFM_API_KEY` /
-`LASTFM_SHARED_SECRET` を secrets に追加し、Apple は xcodebuild の
-build setting、Android は `local.properties` へ渡す配線が別途必要。
