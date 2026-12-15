@@ -1,0 +1,23 @@
+[package]
+name = "scrova-listenbrainz"
+description = "ListenBrainz submission client for Scrova"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Same reason as scrova-lastfm: bundled roots avoid the platform verifier's
+# JNI setup on Android.
+webpki-root-certs = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"

@@ -12,6 +12,7 @@ rust-version = "1.91"
 [workspace.dependencies]
 scrova-core = { path = "crates/scrova-core" }
 scrova-lastfm = { path = "crates/scrova-lastfm" }
+scrova-listenbrainz = { path = "crates/scrova-listenbrainz" }
 scrova-storage = { path = "crates/scrova-storage" }
 thiserror = "2"
 uniffi = "0.32"
