@@ -14,8 +14,7 @@ enum LibraryHistory {
     /// send songs played since then, which keeps large libraries cheap.
     static func items(baselineAt: Date?, now: Date = Date()) -> [ScrovaKit.LibraryItem] {
         let since = baselineAt.map { max($0, now.addingTimeInterval(-lookback)) }
-        let songs = MPMediaQuery.songs().items ?? []
-        return songs.compactMap { item in
+        return allSongs().compactMap { item in
             if let since {
                 guard let lastPlayed = item.lastPlayedDate, lastPlayed >= since else { return nil }
             }
@@ -24,5 +23,20 @@ enum LibraryHistory {
             }
             return ScrovaKit.LibraryItem(track: track, playCount: UInt64(item.playCount), lastPlayedAt: item.lastPlayedDate)
         }
+    }
+
+    /// Songs query results leave out Apple Music tracks that are only in a
+    /// playlist, even a downloaded one, so plays from those playlists would
+    /// never be recovered. Playlist members carry the same play statistics;
+    /// merge them in, once per persistent ID.
+    private static func allSongs() -> [MPMediaItem] {
+        var seen = Set<MPMediaEntityPersistentID>()
+        var songs: [MPMediaItem] = []
+        let playlistItems = (MPMediaQuery.playlists().collections ?? []).flatMap(\.items)
+        for item in (MPMediaQuery.songs().items ?? []) + playlistItems
+        where item.mediaType.contains(.music) && seen.insert(item.persistentID).inserted {
+            songs.append(item)
+        }
+        return songs
     }
 }
