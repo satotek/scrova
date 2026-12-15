@@ -71,6 +71,12 @@
     <string name="settings_failed">送信失敗: %1$d件</string>
     <string name="settings_failed_detail">Last.fmに拒否されました。多くは曲情報の不足や特殊な表記が原因です。再送信すると、もう一度送信します。</string>
     <string name="settings_retry_failed">失敗分を再送信</string>
+    <string name="settings_section_scrobble_timing">Scrobbleのタイミング</string>
+    <string name="settings_scrobble_after">Scrobbleする再生量</string>
+    <string name="settings_scrobble_percent_default">%1$d%%（Last.fm標準）</string>
+    <string name="settings_scrobble_percent_of_track">曲の%1$d%%</string>
+    <string name="settings_scrobble_cap">4分再生したらScrobble</string>
+    <string name="settings_scrobble_timing_footer">30秒以下の曲はScrobbleされません。履歴から復旧した再生は、どこまで聴いたかが分からないため、この設定に関係なく送信されます。</string>
     <string name="settings_section_permissions">権限</string>
     <string name="settings_access_on">通知へのアクセス: オン</string>
     <string name="settings_access_off">通知へのアクセス: オフ</string>

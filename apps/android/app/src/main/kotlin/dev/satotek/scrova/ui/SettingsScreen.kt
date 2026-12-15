@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -22,7 +23,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,10 +38,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.satotek.scrova.MainViewModel
 import dev.satotek.scrova.R
 import dev.satotek.scrova.account.SignInState
+import dev.satotek.scrova.settings.ScrobbleTiming
 
 @Composable
 fun SettingsScreen(model: MainViewModel, onAbout: () -> Unit) {
@@ -48,6 +53,7 @@ fun SettingsScreen(model: MainViewModel, onAbout: () -> Unit) {
     val failed by model.failed.collectAsState()
     val recent by model.recent.collectAsState()
     val access by model.notificationAccess.collectAsState()
+    val rules by model.scrobbleRules.collectAsState()
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val activity = context as Activity
@@ -99,6 +105,49 @@ fun SettingsScreen(model: MainViewModel, onAbout: () -> Unit) {
                 (notice ?: recent.firstNotNullOfOrNull { it.lastError })?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
+            }
+        }
+        item {
+            SettingsSection(stringResource(R.string.settings_section_scrobble_timing)) {
+                Text(stringResource(R.string.settings_scrobble_after), style = MaterialTheme.typography.bodyLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ScrobbleTiming.percentChoices.forEach { percent ->
+                        val selected = rules.percent.toInt() == percent
+                        Row(
+                            modifier = Modifier.fillMaxWidth().selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = { model.setScrobbleTiming(percent, rules.capAtFourMinutes) },
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(
+                                stringResource(
+                                    if (percent == ScrobbleTiming.MIN_PERCENT) {
+                                        R.string.settings_scrobble_percent_default
+                                    } else {
+                                        R.string.settings_scrobble_percent_of_track
+                                    },
+                                    percent,
+                                ),
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.settings_scrobble_cap), modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = rules.capAtFourMinutes,
+                        onCheckedChange = { model.setScrobbleTiming(rules.percent.toInt(), it) },
+                    )
+                }
+                Text(
+                    stringResource(R.string.settings_scrobble_timing_footer),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         item {

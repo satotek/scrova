@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.satotek.scrova.account.signIn
 import dev.satotek.scrova.playback.PlaybackRepository
+import dev.satotek.scrova.settings.ScrobbleTiming
 import dev.satotek.scrova.sync.FlushScheduler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import uniffi.scrova_core.ScrobbleRules
 import uniffi.scrova_ffi.ScrobbleRecord
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -40,6 +42,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val accessState = MutableStateFlow(false)
     /** Whether notification access is switched on for Scrova in system settings. */
     val notificationAccess: StateFlow<Boolean> = accessState.asStateFlow()
+
+    private val rulesState = MutableStateFlow(ScrobbleTiming.load(app))
+    val scrobbleRules: StateFlow<ScrobbleRules> = rulesState.asStateFlow()
 
     val hasLastfmCredentials = app.scrovaApp.hasLastfmCredentials
 
@@ -71,6 +76,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelSignIn() = signIn.cancel()
     fun signOut() = viewModelScope.launch { signIn.signOut() }
     fun sendNow() = FlushScheduler.flushSoon(getApplication())
+
+    /**
+     * Saved on every change and applied to the engine at once, so the meter of
+     * the track that is playing moves to the new threshold right away.
+     */
+    fun setScrobbleTiming(percent: Int, capAtFourMinutes: Boolean) {
+        val rules = ScrobbleTiming.rules(percent, capAtFourMinutes)
+        if (rules == rulesState.value) return
+        ScrobbleTiming.save(getApplication<Application>(), rules)
+        scrova.setScrobbleRules(rules)
+        rulesState.value = rules
+        PlaybackRepository.refreshProgress { source ->
+            runCatching { scrova.sessionProgress(source) }.getOrNull()
+        }
+    }
 
     /** Returns rejected scrobbles to the queue and asks WorkManager to send them. */
     fun retryFailed() {

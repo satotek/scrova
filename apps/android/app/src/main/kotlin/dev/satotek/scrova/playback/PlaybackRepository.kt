@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import uniffi.scrova_core.SessionProgress
 import uniffi.scrova_core.Track
 
@@ -41,6 +42,11 @@ object PlaybackRepository {
 
     internal fun publish(nowPlaying: NowPlaying?) {
         nowPlayingState.value = nowPlaying
+    }
+
+    /** Re-reads the playing track's progress, e.g. after the scrobble rules change. */
+    internal fun refreshProgress(progressFor: (String) -> SessionProgress?) {
+        nowPlayingState.update { current -> current?.copy(progress = progressFor(current.source)) }
     }
 
     internal fun setListenerConnected(connected: Boolean) {

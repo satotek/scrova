@@ -78,6 +78,12 @@
     <string name="settings_failed">Not sent: %1$d</string>
     <string name="settings_failed_detail">Last.fm rejected these, usually because of missing or unusual track details. Retry sends them once more.</string>
     <string name="settings_retry_failed">Retry failed</string>
+    <string name="settings_section_scrobble_timing">Scrobble timing</string>
+    <string name="settings_scrobble_after">Scrobble after</string>
+    <string name="settings_scrobble_percent_default">%1$d%% (Last.fm default)</string>
+    <string name="settings_scrobble_percent_of_track">%1$d%% of the track</string>
+    <string name="settings_scrobble_cap">Or after 4 minutes</string>
+    <string name="settings_scrobble_timing_footer">Tracks of 30 seconds or less are never scrobbled. Plays recovered from history are sent as they are, since how much of them you heard is unknown.</string>
     <string name="settings_section_permissions">Permissions</string>
     <string name="settings_access_on">Notification access: On</string>
     <string name="settings_access_off">Notification access: Off</string>
