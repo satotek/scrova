@@ -32,6 +32,18 @@ final class AppModel {
     private(set) var artwork: NSImage?
     private(set) var tint: Color?
     private(set) var progress: SessionProgress?
+    /// Saved on every change and applied to the engine at once, so the meter
+    /// of the track that is playing moves to the new threshold right away.
+    var scrobbleRules: ScrobbleRules = ScrobbleTiming.load() {
+        didSet {
+            guard scrobbleRules != oldValue else { return }
+            ScrobbleTiming.save(scrobbleRules)
+            scrova?.setScrobbleRules(rules: scrobbleRules)
+            if progress != nil {
+                progress = scrova?.sessionProgress(source: MusicObserver.source)
+            }
+        }
+    }
     private(set) var playbackState: PlaybackState = .stopped
     private(set) var recentScrobbles: [ScrobbleRecord] = []
     private(set) var pendingCount: UInt64 = 0
@@ -65,6 +77,7 @@ final class AppModel {
             setupFailure = String(localized: "Scrova could not start: \(error.localizedDescription)")
         }
         scrova = core
+        core?.setScrobbleRules(rules: ScrobbleTiming.load())
         history = HistoryPager(scrova: core)
 
         restoreSession()

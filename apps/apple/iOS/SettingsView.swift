@@ -14,6 +14,7 @@ struct SettingsView: View {
             List {
                 lastfmSection
                 sendingSection
+                ScrobbleTimingSection(rules: $model.scrobbleRules)
                 permissionsSection
                 Section {
                     NavigationLink {

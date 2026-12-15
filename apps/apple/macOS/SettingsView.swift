@@ -17,7 +17,7 @@ struct SettingsView: View {
             }
             .tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 520, height: 460)
+        .frame(width: 520, height: 520)
     }
 }
 
@@ -46,6 +46,8 @@ private struct GeneralSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            ScrobbleTimingSection(rules: $model.scrobbleRules)
         }
         .formStyle(.grouped)
         .onAppear { model.refreshLoginItem() }

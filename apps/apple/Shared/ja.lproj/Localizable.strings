@@ -146,3 +146,11 @@
 "The privacy policy is missing from this build." = "このビルドにはプライバシーポリシーが含まれていません。";
 "Licenses are missing from this build." = "このビルドにはライセンス情報が含まれていません。";
 "Version %@ — %@" = "バージョン %@ — %@";
+
+/* Scrobble timing */
+"Scrobble timing" = "Scrobbleのタイミング";
+"Scrobble after" = "Scrobbleする再生量";
+"%lld%% (Last.fm default)" = "%lld%%（Last.fm標準）";
+"%lld%% of the track" = "曲の%lld%%";
+"Or after 4 minutes" = "4分再生したらScrobble";
+"Tracks of 30 seconds or less are never scrobbled. Plays recovered from history are sent as they are, since how much of them you heard is unknown." = "30秒以下の曲はScrobbleされません。履歴から復旧した再生は、どこまで聴いたかが分からないため、この設定に関係なく送信されます。";
