@@ -30,7 +30,8 @@ public sealed class ScrovaServiceTests : IDisposable
             LastfmCredentials.Empty,
             store,
             databasePath: NewDatabasePath(),
-            enableBackgroundSync: false);
+            enableBackgroundSync: false,
+            scrobbleSettingsStore: new InMemoryScrobbleSettingsStore());
 
         var start = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
         for (var seconds = 0; seconds <= 105; seconds += 5)
@@ -73,6 +74,7 @@ public sealed class ScrovaServiceTests : IDisposable
         using var service = new ScrovaService(
             core,
             store,
+            new InMemoryScrobbleSettingsStore(),
             new LastfmCredentials("key", "secret"));
 
         var signedIn = Assert.IsType<AccountState.SignedIn>(service.Account);
@@ -91,7 +93,11 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var fake = new FakeScrova();
         var store = new InMemorySessionStore();
-        using var service = new ScrovaService(fake, store, LastfmCredentials.Empty);
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
 
         await service.StartSignInAsync();
 
@@ -113,6 +119,7 @@ public sealed class ScrovaServiceTests : IDisposable
         using var service = new ScrovaService(
             fake,
             store,
+            new InMemoryScrobbleSettingsStore(),
             new LastfmCredentials("key", "secret"),
             openBrowser: uri => openedUrl = uri,
             approvalPollInterval: TimeSpan.FromMilliseconds(5),
@@ -137,7 +144,11 @@ public sealed class ScrovaServiceTests : IDisposable
             OnFlush = () => throw new ScrovaException.SessionInvalid(),
         };
         var store = new InMemorySessionStore(new LastfmSession("alice", "sk-revoked"));
-        using var service = new ScrovaService(fake, store, new LastfmCredentials("key", "secret"));
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"));
 
         await service.FlushAsync();
 
@@ -152,7 +163,11 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var fake = new FakeScrova { RetryFailedResult = 2 };
         var store = new InMemorySessionStore(new LastfmSession("alice", "sk-valid"));
-        using var service = new ScrovaService(fake, store, new LastfmCredentials("key", "secret"));
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"));
 
         var count = await service.RetryFailedAsync();
 
@@ -177,6 +192,7 @@ public sealed class ScrovaServiceTests : IDisposable
         using var service = new ScrovaService(
             fake,
             store,
+            new InMemoryScrobbleSettingsStore(),
             new LastfmCredentials("key", "secret"),
             openBrowser: _ => { },
             approvalPollInterval: TimeSpan.FromSeconds(10),
@@ -199,7 +215,11 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var fake = new FakeScrova();
         var store = new InMemorySessionStore();
-        using var service = new ScrovaService(fake, store, LastfmCredentials.Empty);
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
 
         var t0 = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
         service.HandlePlayback(new PlaybackObservation(
@@ -240,6 +260,81 @@ public sealed class ScrovaServiceTests : IDisposable
         Assert.False(StartupRegistration.HasMinimizedArgument(["Scrova.exe"]));
     }
 
+    [Fact]
+    public void ServiceAppliesSavedScrobbleRulesAtStartup()
+    {
+        var saved = new ScrobbleRules(80, false);
+        var settings = new InMemoryScrobbleSettingsStore(saved);
+        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(NewDatabasePath(), "key", "secret"));
+
+        using var service = new ScrovaService(
+            core,
+            new InMemorySessionStore(),
+            settings,
+            new LastfmCredentials("key", "secret"));
+
+        Assert.Equal(saved, core.ScrobbleRules());
+        Assert.Equal(saved, service.ScrobbleRules);
+    }
+
+    [Fact]
+    public void SettingScrobbleRulesSavesAppliesAndRefreshesProgress()
+    {
+        var settings = new InMemoryScrobbleSettingsStore();
+        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(NewDatabasePath(), "key", "secret"));
+        using var service = new ScrovaService(
+            core,
+            new InMemorySessionStore(),
+            settings,
+            new LastfmCredentials("key", "secret"));
+
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
+        service.HandlePlayback(new PlaybackObservation(
+            HasTrack: true,
+            Title: "Long Song",
+            Artist: "Artist",
+            Album: null,
+            AlbumArtist: null,
+            SourceAppId: "Spotify.exe",
+            State: PlaybackState.Playing,
+            Position: TimeSpan.FromSeconds(50),
+            Duration: TimeSpan.FromSeconds(200),
+            ObservedAt: start.AddSeconds(50)));
+        Assert.Equal(TimeSpan.FromSeconds(100), service.CurrentProgress!.Threshold);
+
+        var raised = 0;
+        service.StateChanged += (_, _) => raised++;
+
+        var rules = new ScrobbleRules(80, false);
+        service.ScrobbleRules = rules;
+
+        Assert.Equal(rules, settings.Load());
+        Assert.Equal(rules, core.ScrobbleRules());
+        Assert.Equal(rules, service.ScrobbleRules);
+        Assert.Equal(1, raised);
+        Assert.Equal(TimeSpan.FromSeconds(160), service.CurrentProgress!.Threshold);
+    }
+
+    [Fact]
+    public void OutOfRangeScrobblePercentIsClampedByRust()
+    {
+        var settings = new InMemoryScrobbleSettingsStore();
+        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(NewDatabasePath(), "key", "secret"));
+        using var service = new ScrovaService(
+            core,
+            new InMemorySessionStore(),
+            settings,
+            new LastfmCredentials("key", "secret"));
+
+        service.ScrobbleRules = new ScrobbleRules(20, true);
+        Assert.Equal(new ScrobbleRules(50, true), core.ScrobbleRules());
+        Assert.Equal(new ScrobbleRules(50, true), service.ScrobbleRules);
+
+        service.ScrobbleRules = new ScrobbleRules(95, false);
+        Assert.Equal(new ScrobbleRules(90, false), core.ScrobbleRules());
+        Assert.Equal(new ScrobbleRules(90, false), service.ScrobbleRules);
+    }
+
     private sealed class FakeScrova : IScrova
     {
         public string? SessionKey { get; private set; }
@@ -250,6 +345,7 @@ public sealed class ScrovaServiceTests : IDisposable
         public Queue<Func<LastfmAccount>> CompleteResults { get; } = new();
         public Func<string, LastfmAccount>? OnCompleteAuthorization { get; set; }
         public Func<FlushReport>? OnFlush { get; set; }
+        public ScrobbleRules Rules { get; private set; } = ScrobbleTiming.LastfmDefault;
         public List<PlaybackEvent> ObservedEvents { get; } = [];
 
         public Task<AuthRequest> BeginAuthorization()
@@ -301,8 +397,10 @@ public sealed class ScrovaServiceTests : IDisposable
         }
 
         public HistoryPage ScrobbleHistory(uint limit, HistoryCursor? before) => new([], null);
+        public ScrobbleRules ScrobbleRules() => Rules;
         public SessionProgress? SessionProgress(string source) => null;
         public void SetSessionKey(string? sessionKey) => SessionKey = sessionKey;
+        public void SetScrobbleRules(ScrobbleRules rules) => Rules = rules;
         public Task UpdateNowPlaying(Track track) => Task.CompletedTask;
     }
 }

@@ -160,6 +160,43 @@
                     </Border>
                 </StackPanel>
 
+                <!-- Scrobble timing -->
+                <StackPanel Spacing="8">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Scrobble timing" />
+
+                    <Border
+                        Padding="16"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="12">
+                            <ComboBox
+                                x:Name="ScrobblePercentCombo"
+                                Header="Scrobble after"
+                                SelectionChanged="OnScrobblePercentChanged">
+                                <ComboBoxItem Content="50% (Last.fm default)" />
+                                <ComboBoxItem Content="60% of the track" />
+                                <ComboBoxItem Content="70% of the track" />
+                                <ComboBoxItem Content="80% of the track" />
+                                <ComboBoxItem Content="90% of the track" />
+                            </ComboBox>
+                            <ToggleSwitch
+                                x:Name="ScrobbleCapToggle"
+                                Header="Or after 4 minutes"
+                                OffContent="Off"
+                                OnContent="On"
+                                Toggled="OnScrobbleCapToggled" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Tracks of 30 seconds or less are never scrobbled. Plays recovered from history are sent as they are, since how much of them you heard is unknown."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
                 <!-- Startup -->
                 <StackPanel Spacing="8">
                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Startup" />

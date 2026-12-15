@@ -1,15 +1,22 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Scrova.Core;
+using uniffi.scrova_core;
 
 namespace Scrova;
 
-/// <summary>Settings window for Last.fm sign-in, send queue controls, and startup registration.</summary>
+/// <summary>Settings window for Last.fm sign-in, send queue controls, scrobble timing, and startup registration.</summary>
 public sealed partial class SettingsWindow : Window
 {
+    // Mirrors the Apple settings choices (ScrobbleTimingSection).
+    private static readonly byte[] ScrobblePercentChoices = [50, 60, 70, 80, 90];
+
     private readonly ScrovaService? _service;
     private readonly string? _setupFailure;
     private bool _updatingStartupToggle;
+    // Starts true so events fired while InitializeComponent populates the controls
+    // cannot overwrite the saved rules before Render loads them.
+    private bool _updatingScrobbleTiming = true;
 
     public SettingsWindow(ScrovaService? service, string? setupFailure)
     {
@@ -17,7 +24,7 @@ public sealed partial class SettingsWindow : Window
         _setupFailure = setupFailure;
 
         InitializeComponent();
-        WindowSizing.Resize(this, 480, 700);
+        WindowSizing.Resize(this, 480, 960);
         TitleBarTheming.Attach(this);
 
         if (_service is not null)
@@ -42,6 +49,8 @@ public sealed partial class SettingsWindow : Window
 
     private void Render()
     {
+        RefreshScrobbleTiming();
+
         if (_service is null)
         {
             SignedOutPanel.Visibility = Visibility.Visible;
@@ -137,6 +146,57 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private void RefreshScrobbleTiming()
+    {
+        if (_service is null)
+        {
+            ScrobblePercentCombo.IsEnabled = false;
+            ScrobbleCapToggle.IsEnabled = false;
+            return;
+        }
+
+        ScrobblePercentCombo.IsEnabled = true;
+        ScrobbleCapToggle.IsEnabled = true;
+
+        var rules = _service.ScrobbleRules;
+        var index = Array.IndexOf(ScrobblePercentChoices, rules.Percent);
+        _updatingScrobbleTiming = true;
+        try
+        {
+            if (index >= 0)
+            {
+                ScrobblePercentCombo.SelectedIndex = index;
+            }
+            ScrobbleCapToggle.IsOn = rules.CapAtFourMinutes;
+        }
+        finally
+        {
+            _updatingScrobbleTiming = false;
+        }
+    }
+
+    private void ApplyScrobbleTiming()
+    {
+        if (_updatingScrobbleTiming || _service is null)
+        {
+            return;
+        }
+
+        var index = ScrobblePercentCombo.SelectedIndex;
+        if (index < 0 || index >= ScrobblePercentChoices.Length)
+        {
+            return;
+        }
+
+        var rules = new ScrobbleRules(ScrobblePercentChoices[index], ScrobbleCapToggle.IsOn);
+        if (rules == _service.ScrobbleRules)
+        {
+            return;
+        }
+
+        _service.ScrobbleRules = rules;
+    }
+
     // ---- Handlers ----
 
     private void OnSignInClick(object sender, RoutedEventArgs e)
@@ -218,6 +278,12 @@ public sealed partial class SettingsWindow : Window
             RefreshStartupToggle();
         }
     }
+
+    private void OnScrobblePercentChanged(object sender, SelectionChangedEventArgs e) =>
+        ApplyScrobbleTiming();
+
+    private void OnScrobbleCapToggled(object sender, RoutedEventArgs e) =>
+        ApplyScrobbleTiming();
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 }

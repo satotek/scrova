@@ -20,4 +20,6 @@ public static class ScrovaPaths
     public static string DatabasePath => Path.Combine(DataDirectory, "scrova.sqlite");
 
     public static string SessionFilePath => Path.Combine(DataDirectory, "lastfm-session.bin");
+
+    public static string SettingsFilePath => Path.Combine(DataDirectory, "settings.json");
 }

@@ -34,6 +34,7 @@ public sealed class ScrovaService : IDisposable
     private readonly IScrova _scrova;
     private readonly bool _ownsScrova;
     private readonly ISessionStore _sessionStore;
+    private readonly IScrobbleSettingsStore _scrobbleSettingsStore;
     private readonly LastfmCredentials _credentials;
     private readonly Action<Uri> _openBrowser;
     private readonly TimeSpan _approvalPollInterval;
@@ -62,6 +63,7 @@ public sealed class ScrovaService : IDisposable
     public ScrovaService(
         IScrova scrova,
         ISessionStore sessionStore,
+        IScrobbleSettingsStore scrobbleSettingsStore,
         LastfmCredentials credentials,
         Action<Uri>? openBrowser = null,
         TimeSpan? flushInterval = null,
@@ -72,6 +74,7 @@ public sealed class ScrovaService : IDisposable
     {
         _scrova = scrova ?? throw new ArgumentNullException(nameof(scrova));
         _sessionStore = sessionStore ?? throw new ArgumentNullException(nameof(sessionStore));
+        _scrobbleSettingsStore = scrobbleSettingsStore ?? throw new ArgumentNullException(nameof(scrobbleSettingsStore));
         _credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
         _openBrowser = openBrowser ?? OpenInDefaultBrowser;
         _ownsScrova = ownsScrova;
@@ -79,6 +82,7 @@ public sealed class ScrovaService : IDisposable
         _approvalTimeout = approvalTimeout ?? LastfmApproval.DefaultTokenLifetime;
         _monitorNetwork = monitorNetwork;
 
+        ApplySavedScrobbleRules();
         RestoreSession();
         RefreshQueue();
 
@@ -98,7 +102,8 @@ public sealed class ScrovaService : IDisposable
         ISessionStore sessionStore,
         string? databasePath = null,
         Action<Uri>? openBrowser = null,
-        bool enableBackgroundSync = true)
+        bool enableBackgroundSync = true,
+        IScrobbleSettingsStore? scrobbleSettingsStore = null)
     {
         var dbPath = databasePath ?? ScrovaPaths.DatabasePath;
         var parent = Path.GetDirectoryName(dbPath);
@@ -117,6 +122,7 @@ public sealed class ScrovaService : IDisposable
         var service = new ScrovaService(
             scrova: core,
             sessionStore: sessionStore,
+            scrobbleSettingsStore: scrobbleSettingsStore ?? new JsonScrobbleSettingsStore(),
             credentials: credentials,
             openBrowser: openBrowser,
             flushInterval: enableBackgroundSync ? DefaultFlushInterval : null,
@@ -174,6 +180,47 @@ public sealed class ScrovaService : IDisposable
     public IReadOnlyList<ScrobbleRecord> RecentScrobbles
     {
         get { lock (_stateLock) return _recentScrobbles; }
+    }
+
+    /// <summary>
+    /// Saved on every change and applied to the core at once, so the in-progress
+    /// meter moves to the new threshold immediately.
+    /// </summary>
+    public ScrobbleRules ScrobbleRules
+    {
+        get => _scrova.ScrobbleRules();
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (_disposed)
+            {
+                return;
+            }
+
+            _scrobbleSettingsStore.Save(value);
+
+            SessionProgress? progress = null;
+            bool hasSession;
+            lock (_playbackLock)
+            {
+                _scrova.SetScrobbleRules(value);
+                hasSession = _lastSource is not null;
+                if (hasSession)
+                {
+                    progress = _scrova.SessionProgress(_lastSource!);
+                }
+            }
+
+            if (hasSession)
+            {
+                lock (_stateLock)
+                {
+                    _currentProgress = progress;
+                }
+            }
+
+            NotifyStateChanged();
+        }
     }
 
     // ---- Playback ingestion ----
@@ -627,6 +674,19 @@ public sealed class ScrovaService : IDisposable
         };
 
     // ---- Private helpers ----
+
+    private void ApplySavedScrobbleRules()
+    {
+        try
+        {
+            _scrova.SetScrobbleRules(_scrobbleSettingsStore.Load());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A failed settings read must not stop playback; the core keeps Last.fm's defaults.
+            Debug.WriteLine($"[Scrova.Core] scrobble rules load failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
 
     private void RestoreSession()
     {
