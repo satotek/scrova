@@ -43,7 +43,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(440, 760));
+        WindowSizing.Resize(this, 440, 760);
         TitleBarTheming.Attach(this);
 
         TrayIcon.LeftClickCommand = new DelegateCommand(ShowMainWindow);

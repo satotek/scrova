@@ -17,7 +17,7 @@ public sealed partial class SettingsWindow : Window
         _setupFailure = setupFailure;
 
         InitializeComponent();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(480, 560));
+        WindowSizing.Resize(this, 480, 700);
         TitleBarTheming.Attach(this);
 
         if (_service is not null)
