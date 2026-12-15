@@ -51,10 +51,20 @@ enum ArtworkCache {
     }
 
     private static func imageSync(for track: Track) -> CGImage? {
-        guard let url = url(for: track),
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil)
-        else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        if let url = url(for: track),
+           let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+            return image
+        }
+        #if os(iOS)
+        // iOS suspends Scrova in the background, so many plays are never seen
+        // with their artwork. Fill those from the library once and keep them.
+        if let image = LibraryArtwork.image(for: track, pixelSize: maxPixelSize) {
+            storeSync(image, for: track)
+            return image
+        }
+        #endif
+        return nil
     }
 
     private static func thumbnail(of image: CGImage) -> CGImage? {
