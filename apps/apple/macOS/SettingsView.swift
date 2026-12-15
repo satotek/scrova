@@ -91,6 +91,8 @@ private struct LastfmSettingsView: View {
                 }
             }
 
+            ListenBrainzSection(connection: model.listenBrainz)
+
             sendingSection
         }
         .formStyle(.grouped)

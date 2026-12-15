@@ -25,6 +25,9 @@ final class AppModel {
     private let pathMonitor = NWPathMonitor()
     private var sawNetworkState = false
 
+    /// ListenBrainz is optional and independent of the Last.fm account.
+    let listenBrainz: ListenBrainzConnection
+
     /// Shared by the menu and the separate History window.
     let history: HistoryPager
 
@@ -79,6 +82,7 @@ final class AppModel {
         scrova = core
         core?.setScrobbleRules(rules: ScrobbleTiming.load())
         history = HistoryPager(scrova: core)
+        listenBrainz = ListenBrainzConnection(scrova: core)
 
         restoreSession()
         refreshQueue()
@@ -94,6 +98,7 @@ final class AppModel {
                 ArtworkCache.store(cgImage, for: track)
             }
         }
+        listenBrainz.onConnected = { [weak self] in self?.sendNow() }
         observer.start()
         startNetworkMonitor()
 
@@ -169,7 +174,7 @@ final class AppModel {
     }
 
     private func flush(force: Bool) {
-        guard let scrova, case .signedIn = account, !isSending else { return }
+        guard let scrova, canSend, !isSending else { return }
         // The queue is durable, so waiting for the reconnect is cheaper than a
         // request that is certain to fail and would flash an error in the menu.
         guard isOnline || force else {
@@ -185,6 +190,9 @@ final class AppModel {
             do {
                 _ = try await scrova.flush()
                 accountNotice = nil
+            } catch ScrovaError.ListenBrainzTokenInvalid {
+                listenBrainz.tokenWasRejected()
+                accountNotice = String(localized: "ListenBrainz rejected your token. Paste a new one in Settings.")
             } catch ScrovaError.SessionInvalid {
                 signOut()
                 accountNotice = String(localized: "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.")
@@ -253,6 +261,12 @@ final class AppModel {
 
     // MARK: Private
 
+    /// Sending works with either service; plays still queue with neither.
+    private var canSend: Bool {
+        if case .signedIn = account { return true }
+        return listenBrainz.isConnected
+    }
+
     private func ingest(_ event: PlaybackEvent) {
         automationDenied = false
         readFailure = nil
@@ -272,7 +286,7 @@ final class AppModel {
         for output in outputs {
             switch output {
             case .nowPlaying(let track, _):
-                guard case .signedIn = account else { continue }
+                guard canSend else { continue }
                 // Last.fm asks clients not to retry Now Playing; drop failures.
                 Task { try? await scrova.updateNowPlaying(track: track) }
             case .scrobble:

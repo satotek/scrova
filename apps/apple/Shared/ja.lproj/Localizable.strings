@@ -105,7 +105,6 @@
 /* MARK: Last.fm errors (the message after the code comes from Last.fm and stays as sent) */
 "Last.fm is unreachable. Scrobbles stay queued." = "Last.fmに接続できません。Scrobbleは送信待ちのまま保持されます。";
 "Last.fm has suspended this build’s API key." = "このビルドのAPIキーはLast.fmによって停止されています。";
-"Sign in to Last.fm to send scrobbles." = "Scrobbleを送信するには、Last.fmにサインインしてください。";
 "Last.fm error %u: %@" = "Last.fmエラー %u: %@";
 "Apple Music listening history is unavailable: %@" = "Apple Musicの再生履歴を取得できません: %@";
 
@@ -160,3 +159,16 @@
 "Thank you for supporting Scrova!" = "応援ありがとうございます！";
 "The purchase could not be completed." = "購入を完了できませんでした。";
 "Tips are optional and unlock nothing. Scrova stays fully free either way." = "チップは任意で、機能が増えることはありません。Scrovaはこれからもすべて無料で使えます。";
+
+/* ListenBrainz */
+"Connect Last.fm or ListenBrainz to send scrobbles." = "Scrobbleを送信するには、Last.fmかListenBrainzに接続してください。";
+"ListenBrainz error %lld. Scrobbles stay queued." = "ListenBrainzのエラー %lld。Scrobbleは送信待ちのまま保持されます。";
+"ListenBrainz rejected your token. Paste a new one in Settings." = "ListenBrainzがトークンを拒否しました。設定で新しいトークンを貼り付けてください。";
+"Connected to ListenBrainz" = "ListenBrainzに接続中";
+"Disconnect" = "接続を解除";
+"Get your token" = "トークンを取得";
+"User token" = "ユーザートークン";
+"Connect" = "接続";
+"That token was not accepted." = "このトークンは受け付けられませんでした。";
+"Could not reach ListenBrainz." = "ListenBrainzに接続できませんでした。";
+"Also send your plays to ListenBrainz, an open, non-profit listening history. Listens on ListenBrainz are public." = "再生した曲をListenBrainzにも送信します。ListenBrainzはオープンで非営利の再生履歴サービスです。ListenBrainzの再生記録は公開されます。";

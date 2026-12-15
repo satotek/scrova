@@ -39,7 +39,9 @@ enum ScrovaSetup {
         case ScrovaError.ApiKeySuspended:
             String(localized: "Last.fm has suspended this build’s API key.")
         case ScrovaError.NotSignedIn:
-            String(localized: "Sign in to Last.fm to send scrobbles.")
+            String(localized: "Connect Last.fm or ListenBrainz to send scrobbles.")
+        case ScrovaError.ListenBrainz(let status, _):
+            String(localized: "ListenBrainz error \(status). Scrobbles stay queued.")
         case let ScrovaError.Lastfm(code, message):
             String(localized: "Last.fm error \(code): \(message)")
         default:

@@ -1,11 +1,13 @@
 import Foundation
 import Security
 
-/// Last.fm session key storage. The key never goes into logs or error text;
-/// Rust receives it at launch and does not persist it itself.
+/// Last.fm session key and ListenBrainz token storage. Neither goes into
+/// logs or error text; Rust receives them at launch and does not persist them.
 enum KeychainStore {
     static let service = "dev.satotek.scrova.lastfm"
     private static let account = "session"
+    private static let listenBrainzService = "dev.satotek.scrova.listenbrainz"
+    private static let listenBrainzAccount = "token"
 
     enum KeychainError: Error {
         case unexpectedStatus(OSStatus)
@@ -13,8 +15,31 @@ enum KeychainStore {
     }
 
     static func saveSessionKey(_ sessionKey: String) throws {
-        let data = Data(sessionKey.utf8)
-        let query = baseQuery
+        try save(sessionKey, query: baseQuery)
+    }
+
+    static func loadSessionKey() throws -> String? {
+        try load(query: baseQuery)
+    }
+
+    static func deleteSessionKey() throws {
+        try delete(query: baseQuery)
+    }
+
+    static func saveListenBrainzToken(_ token: String) throws {
+        try save(token, query: listenBrainzQuery)
+    }
+
+    static func loadListenBrainzToken() throws -> String? {
+        try load(query: listenBrainzQuery)
+    }
+
+    static func deleteListenBrainzToken() throws {
+        try delete(query: listenBrainzQuery)
+    }
+
+    private static func save(_ value: String, query: [String: Any]) throws {
+        let data = Data(value.utf8)
         let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
@@ -35,8 +60,8 @@ enum KeychainStore {
         }
     }
 
-    static func loadSessionKey() throws -> String? {
-        var query = baseQuery
+    private static func load(query base: [String: Any]) throws -> String? {
+        var query = base
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -53,8 +78,8 @@ enum KeychainStore {
         return key
     }
 
-    static func deleteSessionKey() throws {
-        let status = SecItemDelete(baseQuery as CFDictionary)
+    private static func delete(query: [String: Any]) throws {
+        let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError.unexpectedStatus(status)
         }
@@ -65,6 +90,14 @@ enum KeychainStore {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+        ]
+    }
+
+    private static var listenBrainzQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: listenBrainzService,
+            kSecAttrAccount as String: listenBrainzAccount,
         ]
     }
 }

@@ -13,6 +13,7 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 lastfmSection
+                ListenBrainzSection(connection: model.listenBrainz)
                 sendingSection
                 ScrobbleTimingSection(rules: $model.scrobbleRules)
                 permissionsSection
