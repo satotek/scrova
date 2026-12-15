@@ -1,6 +1,6 @@
 # Scrova ロードマップ
 
-最終更新: 2026-12-07
+最終更新: 2026-12-15
 
 当面のゴールは **macOS で Apple Music の再生を取得し、Last.fm に Scrobble できる最小の縦断実装**。
 iOS はその直後に着手し、Android / Windows は FFI 境界を壊さないことだけを意識して後回しにする。
@@ -81,10 +81,15 @@ iOS はその直後に着手し、Android / Windows は FFI 境界を壊さな�
 - [x] C# バインディング: `uniffi-bindgen-cs` v0.12.1+v0.32.2（library mode、`scripts/build-windows-bindings.{sh,ps1}`）
 - [x] `Scrova.Core`（WinUI 非依存の net10.0）と、macOS 上で Rust コアに対して回る `Scrova.Core.Tests`
 - [x] `GlobalSystemMediaTransportControlsSessionManager` → `Scrova.Core` への接続
+  - [x] メディア プレーヤーでの再生表示（曲名・アーティスト・Scrobble までの残り時間）
   - [ ] Spotify / ブラウザ等の実再生で表示を確認
-- [ ] Windows 実機でのビルドと動作確認（実装済み・未検証）
-  - WinUI 画面、Last.fm サインイン、DPAPI での Session Key 保存
+- [x] Windows 実機でのビルドと動作確認（x64）
+  - WinUI 画面、Last.fm サインイン、DPAPI での Session Key 保存（再起動後もサインイン維持）
   - システムトレイ常駐（`H.NotifyIcon.WinUI`）、スタートアップ登録（HKCU Run）
+- [ ] 起動直後にウィンドウ内容が描画されないことがある（再現条件を調査中）
+- [x] ウィンドウサイズを DPI に合わせて換算し、設定ウィンドウの内容がスクロールなしで収まるようにする
+  - [ ] 125% 以上の表示スケールで確認
+- [ ] ARM64 ビルド、Release ビルドと配布形態
 
 ## 将来
 
