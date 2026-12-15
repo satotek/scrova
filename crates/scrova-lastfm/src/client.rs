@@ -200,6 +200,11 @@ impl LastfmClient {
     }
 
     /// Fetch a page of a user's recent tracks (`user.getRecentTracks`).
+    ///
+    /// Since December 2026 Last.fm serves this only when the API key's owner
+    /// has Pro; otherwise it returns error 33. The apps deliberately avoid it
+    /// so a free key covers everything they do (auth, now playing, scrobble).
+    /// Calling it from an app would need a fallback for that error.
     pub async fn recent_tracks(
         &self,
         user: &str,
