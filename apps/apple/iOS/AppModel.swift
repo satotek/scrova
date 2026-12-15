@@ -247,9 +247,12 @@ final class AppModel {
             )
             if report.queued > 0 { refreshQueue() }
             listeningHistoryNotice = nil
+        } catch MusicTokenRequestError.developerTokenRequestFailed {
+            // The build is not signed for the MusicKit app service (sideloaded,
+            // or a team without it). Users cannot act on that, so stay quiet;
+            // library history and live tracking keep working.
+            listeningHistoryNotice = nil
         } catch {
-            // A missing MusicKit app service or developer token surfaces here;
-            // keep the app running and let Settings explain the failure.
             listeningHistoryNotice = String(
                 localized: "Apple Music listening history is unavailable: \(error.localizedDescription)"
             )
