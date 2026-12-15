@@ -1,0 +1,137 @@
+{
+  "identifier": "5C0F7A11",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "160",
+      "familyShareable": false,
+      "internalID": "6740000001",
+      "localizations": [
+        {
+          "description": "A coffee for the developer",
+          "displayName": "Small tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "開発者にコーヒーを一杯",
+          "displayName": "小さなチップ",
+          "locale": "ja"
+        }
+      ],
+      "productID": "dev.satotek.scrova.tip.small",
+      "referenceName": "Small tip (macOS)",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "480",
+      "familyShareable": false,
+      "internalID": "6740000002",
+      "localizations": [
+        {
+          "description": "A snack and a coffee",
+          "displayName": "Medium tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "コーヒーとおやつ",
+          "displayName": "中くらいのチップ",
+          "locale": "ja"
+        }
+      ],
+      "productID": "dev.satotek.scrova.tip.medium",
+      "referenceName": "Medium tip (macOS)",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "1000",
+      "familyShareable": false,
+      "internalID": "6740000003",
+      "localizations": [
+        {
+          "description": "A proper thank-you",
+          "displayName": "Large tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "しっかりめの応援",
+          "displayName": "大きなチップ",
+          "locale": "ja"
+        }
+      ],
+      "productID": "dev.satotek.scrova.tip.large",
+      "referenceName": "Large tip (macOS)",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "160",
+      "familyShareable": false,
+      "internalID": "6740000004",
+      "localizations": [
+        {
+          "description": "A coffee for the developer",
+          "displayName": "Small tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "開発者にコーヒーを一杯",
+          "displayName": "小さなチップ",
+          "locale": "ja"
+        }
+      ],
+      "productID": "dev.satotek.scrova.ios.tip.small",
+      "referenceName": "Small tip (iOS)",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "480",
+      "familyShareable": false,
+      "internalID": "6740000005",
+      "localizations": [
+        {
+          "description": "A snack and a coffee",
+          "displayName": "Medium tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "コーヒーとおやつ",
+          "displayName": "中くらいのチップ",
+          "locale": "ja"
+        }
+      ],
+      "productID": "dev.satotek.scrova.ios.tip.medium",
+      "referenceName": "Medium tip (iOS)",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "1000",
+      "familyShareable": false,
+      "internalID": "6740000006",
+      "localizations": [
+        {
+          "description": "A proper thank-you",
+          "displayName": "Large tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "しっかりめの応援",
+          "displayName": "大きなチップ",
+          "locale": "ja"
+        }
+      ],
+      "productID": "dev.satotek.scrova.ios.tip.large",
+      "referenceName": "Large tip (iOS)",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "ja",
+    "_storefront": "JPN",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

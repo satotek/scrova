@@ -149,6 +149,8 @@ schemes:
         Scrova: all
     run:
       config: Debug
+      # Local tip purchases without App Store Connect products.
+      storeKitConfiguration: Config/Scrova.storekit
     archive:
       config: Release
   ScrovaiOS:
@@ -157,5 +159,7 @@ schemes:
         ScrovaiOS: all
     run:
       config: Debug
+      # Local tip purchases without App Store Connect products.
+      storeKitConfiguration: Config/Scrova.storekit
     archive:
       config: Release

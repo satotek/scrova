@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         MainActor.assumeIsolated {
             FlushScheduler.register(model: self.model)
             FlushScheduler.scheduleNext()
+            TipJar.shared.observeTransactions()
         }
         return true
     }

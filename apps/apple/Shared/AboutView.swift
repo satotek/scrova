@@ -26,6 +26,8 @@ struct AboutView: View {
                     .foregroundStyle(.secondary)
             }
 
+            TipJarSection()
+
             Section {
                 NavigationLink("Privacy policy") {
                     PrivacyPolicyView()

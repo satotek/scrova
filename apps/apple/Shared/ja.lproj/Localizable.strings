@@ -154,3 +154,9 @@
 "%lld%% of the track" = "曲の%lld%%";
 "Or after 4 minutes" = "4分再生したらScrobble";
 "Tracks of 30 seconds or less are never scrobbled. Plays recovered from history are sent as they are, since how much of them you heard is unknown." = "30秒以下の曲はScrobbleされません。履歴から復旧した再生は、どこまで聴いたかが分からないため、この設定に関係なく送信されます。";
+
+/* Tips */
+"Support Scrova" = "Scrovaを応援する";
+"Thank you for supporting Scrova!" = "応援ありがとうございます！";
+"The purchase could not be completed." = "購入を完了できませんでした。";
+"Tips are optional and unlock nothing. Scrova stays fully free either way." = "チップは任意で、機能が増えることはありません。Scrovaはこれからもすべて無料で使えます。";

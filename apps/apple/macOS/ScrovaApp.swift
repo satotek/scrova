@@ -4,6 +4,10 @@ import SwiftUI
 struct ScrovaApp: App {
     @State private var model = AppModel()
 
+    init() {
+        TipJar.shared.observeTransactions()
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuContentView(model: model)
