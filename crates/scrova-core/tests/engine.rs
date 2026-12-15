@@ -1,8 +1,8 @@
 use std::time::{Duration, SystemTime};
 
 use scrova_core::{
-    EngineConfig, EngineOutput, PlaybackEvent, PlaybackState, Scrobble, ScrobbleEngine, Track,
-    scrobble_threshold,
+    EngineConfig, EngineOutput, PlaybackEvent, PlaybackState, Scrobble, ScrobbleEngine,
+    ScrobbleRules, Track, scrobble_threshold,
 };
 
 const SOURCE: &str = "com.apple.Music";
@@ -100,6 +100,65 @@ fn threshold_follows_lastfm_rules() {
         "capped at 4 minutes"
     );
     assert_eq!(scrobble_threshold(None, &c), Some(secs(240)));
+}
+
+fn with_rules(percent: u8, cap_at_four_minutes: bool) -> EngineConfig {
+    EngineConfig {
+        rules: ScrobbleRules {
+            percent,
+            cap_at_four_minutes,
+        },
+        ..EngineConfig::default()
+    }
+}
+
+#[test]
+fn stricter_rules_raise_the_threshold() {
+    let c = with_rules(80, true);
+    assert_eq!(scrobble_threshold(Some(secs(200)), &c), Some(secs(160)));
+    assert_eq!(
+        scrobble_threshold(Some(secs(400)), &c),
+        Some(secs(240)),
+        "the 4-minute cap still applies"
+    );
+
+    let uncapped = with_rules(80, false);
+    assert_eq!(
+        scrobble_threshold(Some(secs(400)), &uncapped),
+        Some(secs(320))
+    );
+    assert_eq!(
+        scrobble_threshold(None, &uncapped),
+        Some(secs(240)),
+        "no share can be computed without a duration"
+    );
+    assert_eq!(scrobble_threshold(Some(secs(30)), &uncapped), None);
+}
+
+#[test]
+fn rules_cannot_go_below_or_above_the_allowed_range() {
+    assert_eq!(
+        scrobble_threshold(Some(secs(200)), &with_rules(10, true)),
+        Some(secs(100)),
+        "Last.fm's half-track rule is the floor"
+    );
+    assert_eq!(
+        scrobble_threshold(Some(secs(200)), &with_rules(100, true)),
+        Some(secs(180))
+    );
+}
+
+#[test]
+fn changing_rules_mid_track_applies_to_the_current_session() {
+    let mut e = ScrobbleEngine::new(with_rules(90, true));
+    let t = track("a", Some(200));
+    let out = run(&mut e, play_through(&t, 0, 120, 0, 5));
+    assert!(scrobbles(&out).is_empty(), "120s is short of 90% of 200s");
+
+    e.set_rules(ScrobbleRules::default());
+    assert_eq!(e.progress(SOURCE).unwrap().threshold, Some(secs(100)));
+    let out = e.handle(ev(&t, PlaybackState::Playing, 125, 125));
+    assert_eq!(scrobbles(&out).len(), 1);
 }
 
 #[test]

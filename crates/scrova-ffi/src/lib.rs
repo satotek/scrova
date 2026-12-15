@@ -19,8 +19,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use scrova_core::{
     EngineConfig, EngineOutput, KnownPlay, LibraryItem, LibraryState, NowPlayingHint,
     PlaybackEvent, RecentPlayedInput, RecoveryConfig, Scrobble, ScrobbleEngine, ScrobbleOrigin,
-    SessionProgress, TimestampAccuracy, Track, plan_recent_played_for_source, plan_recovery,
-    recent_played_key, scrobble_threshold,
+    ScrobbleRules, SessionProgress, TimestampAccuracy, Track, plan_recent_played_for_source,
+    plan_recovery, recent_played_key, scrobble_threshold,
 };
 use scrova_lastfm::{
     Credentials, LastfmClient, LastfmError, NowPlaying, RetryClass, ScrobbleOutcome,
@@ -98,6 +98,16 @@ impl Scrova {
             }
         }
         Ok(outputs)
+    }
+
+    /// Applies the user's scrobble timing. Values outside what Last.fm allows
+    /// are clamped. Native apps call this at launch with the saved setting.
+    pub fn set_scrobble_rules(&self, rules: ScrobbleRules) {
+        lock(&self.engine).set_rules(rules);
+    }
+
+    pub fn scrobble_rules(&self) -> ScrobbleRules {
+        lock(&self.engine).config().rules
     }
 
     pub fn session_progress(&self, source: String) -> Option<SessionProgress> {
@@ -283,7 +293,9 @@ impl Scrova {
         let mut accepted = Vec::new();
         let mut already_covered = 0_u32;
         for scrobble in plan.plays {
-            if has_known_play(&existing, &scrobble) || self.already_scrobbled(&scrobble)? {
+            if has_known_play(&existing, &scrobble, &self.engine_config())
+                || self.already_scrobbled(&scrobble)?
+            {
                 already_covered = already_covered.saturating_add(1);
                 continue;
             }
@@ -481,6 +493,11 @@ impl Scrova {
         }))
     }
 
+    /// A copy, so duplicate checks never hold the engine lock while they query the store.
+    fn engine_config(&self) -> EngineConfig {
+        lock(&self.engine).config().clone()
+    }
+
     /// The engine forgets its sessions when the app restarts. Joining the same
     /// play again midway credits the playhead and would scrobble it a second
     /// time; its estimated start lands next to the first one.
@@ -489,8 +506,8 @@ impl Scrova {
         // paused, so look back a whole threshold. A real second play cannot
         // start that soon after the first: the first had to be listened to
         // for at least the threshold before it was scrobbled.
-        let threshold = scrobble_threshold(scrobble.track.duration, &EngineConfig::default())
-            .unwrap_or_default();
+        let threshold =
+            scrobble_threshold(scrobble.track.duration, &self.engine_config()).unwrap_or_default();
         let from = scrobble.started_at - threshold.max(RESTART_DUPLICATE_WINDOW);
         let to = scrobble.started_at + RESTART_DUPLICATE_WINDOW;
         let track = &scrobble.track;
@@ -560,10 +577,9 @@ fn library_state(item: &LibraryItem) -> Option<(String, LibraryState)> {
     ))
 }
 
-fn has_known_play(existing: &[KnownPlay], scrobble: &Scrobble) -> bool {
+fn has_known_play(existing: &[KnownPlay], scrobble: &Scrobble, config: &EngineConfig) -> bool {
     let key = recent_played_key(&scrobble.track);
-    let threshold =
-        scrobble_threshold(scrobble.track.duration, &EngineConfig::default()).unwrap_or_default();
+    let threshold = scrobble_threshold(scrobble.track.duration, config).unwrap_or_default();
     let before = threshold.max(RESTART_DUPLICATE_WINDOW);
     let Some(from) = scrobble.started_at.checked_sub(before) else {
         return false;

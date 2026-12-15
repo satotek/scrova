@@ -2,16 +2,19 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use crate::model::{
-    EngineOutput, PlaybackEvent, PlaybackState, Scrobble, ScrobbleOrigin, SessionProgress,
-    TimestampAccuracy, Track,
+    EngineOutput, PlaybackEvent, PlaybackState, Scrobble, ScrobbleOrigin, ScrobbleRules,
+    SessionProgress, TimestampAccuracy, Track,
 };
 
 #[derive(Debug, Clone)]
 pub struct EngineConfig {
     /// Tracks must be strictly longer than this to be scrobbled (Last.fm: 30s).
     pub min_track_duration: Duration,
-    /// Upper bound of the required listening time (Last.fm: 4 minutes).
+    /// Upper bound of the required listening time (Last.fm: 4 minutes),
+    /// applied while `rules.cap_at_four_minutes` is on.
     pub max_required_play: Duration,
+    /// The user's choice of how much of a track must be heard.
+    pub rules: ScrobbleRules,
     /// A backward jump landing within this many seconds of the start may be a
     /// repeat rather than a seek. Must exceed the observer's polling interval.
     pub repeat_start_window: Duration,
@@ -25,6 +28,7 @@ impl Default for EngineConfig {
         Self {
             min_track_duration: Duration::from_secs(30),
             max_required_play: Duration::from_secs(240),
+            rules: ScrobbleRules::default(),
             repeat_start_window: Duration::from_secs(10),
             repeat_end_window: Duration::from_secs(10),
         }
@@ -34,12 +38,21 @@ impl Default for EngineConfig {
 /// Listening time required before a track may be scrobbled, or `None` if the
 /// track is too short to ever qualify.
 ///
-/// With an unknown duration only the 4-minute rule can be applied; reaching it
-/// also proves the track is longer than the minimum.
+/// With an unknown duration only the 4-minute rule can be applied (whatever
+/// the rules say, since no share can be computed); reaching it also proves
+/// the track is longer than the minimum.
 pub fn scrobble_threshold(duration: Option<Duration>, config: &EngineConfig) -> Option<Duration> {
+    let rules = config.rules.clamped();
     match duration {
         Some(d) if d <= config.min_track_duration => None,
-        Some(d) => Some((d / 2).min(config.max_required_play)),
+        Some(d) => {
+            let share = d * u32::from(rules.percent) / 100;
+            Some(if rules.cap_at_four_minutes {
+                share.min(config.max_required_play)
+            } else {
+                share
+            })
+        }
         None => Some(config.max_required_play),
     }
 }
@@ -86,6 +99,16 @@ impl ScrobbleEngine {
             config,
             sessions: HashMap::new(),
         }
+    }
+
+    pub fn config(&self) -> &EngineConfig {
+        &self.config
+    }
+
+    /// Takes effect immediately, including for sessions already playing: a
+    /// track past the new threshold is scrobbled on its next observation.
+    pub fn set_rules(&mut self, rules: ScrobbleRules) {
+        self.config.rules = rules.clamped();
     }
 
     /// The session currently open for `source`, if the player has a track.

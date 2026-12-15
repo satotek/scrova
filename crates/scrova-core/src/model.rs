@@ -96,6 +96,42 @@ pub enum EngineOutput {
     Scrobble { scrobble: Scrobble },
 }
 
+/// When a track counts as listened to. Users may only make Last.fm's rule
+/// stricter: scrobbling earlier than half a track (or 4 minutes) breaks the
+/// API terms, so [`ScrobbleRules::clamped`] never goes below the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ScrobbleRules {
+    /// Share of the track that must be heard, in percent (50–90).
+    pub percent: u8,
+    /// Scrobble after 4 minutes even if `percent` is not reached yet, as
+    /// Last.fm's own rule does. Off makes long tracks wait for `percent`.
+    pub cap_at_four_minutes: bool,
+}
+
+impl ScrobbleRules {
+    pub const MIN_PERCENT: u8 = 50;
+    /// Observers see the playhead a few seconds before a track ends at best,
+    /// so a full 100% would rarely be reached.
+    pub const MAX_PERCENT: u8 = 90;
+
+    pub fn clamped(self) -> Self {
+        Self {
+            percent: self.percent.clamp(Self::MIN_PERCENT, Self::MAX_PERCENT),
+            ..self
+        }
+    }
+}
+
+impl Default for ScrobbleRules {
+    fn default() -> Self {
+        Self {
+            percent: Self::MIN_PERCENT,
+            cap_at_four_minutes: true,
+        }
+    }
+}
+
 /// How far the current listening session is from being scrobbled, for UIs
 /// that want to show it. Not needed to drive the engine.
 #[derive(Debug, Clone, PartialEq)]
