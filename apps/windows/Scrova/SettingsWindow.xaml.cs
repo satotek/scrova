@@ -14,6 +14,7 @@ public sealed partial class SettingsWindow : Window
     private readonly ScrovaService? _service;
     private readonly string? _setupFailure;
     private bool _updatingStartupToggle;
+    private bool _isConnectingListenBrainz;
     // Starts true so events fired while InitializeComponent populates the controls
     // cannot overwrite the saved rules before Render loads them.
     private bool _updatingScrobbleTiming = true;
@@ -50,6 +51,7 @@ public sealed partial class SettingsWindow : Window
     private void Render()
     {
         RefreshScrobbleTiming();
+        RefreshListenBrainz();
 
         if (_service is null)
         {
@@ -101,7 +103,7 @@ public sealed partial class SettingsWindow : Window
             RetryFailedButton.Visibility = Visibility.Collapsed;
         }
 
-        SendNowButton.IsEnabled = _service.Account is AccountState.SignedIn
+        SendNowButton.IsEnabled = _service.CanSendScrobbles
             && !_service.IsSending
             && _service.PendingCount > 0;
 
@@ -131,6 +133,43 @@ public sealed partial class SettingsWindow : Window
         AccountNoticeBar.Severity = severity;
         AccountNoticeBar.Message = message;
         AccountNoticeBar.IsOpen = true;
+    }
+
+    private void RefreshListenBrainz()
+    {
+        if (_service?.ListenBrainzUsername is { } username)
+        {
+            ListenBrainzDisconnectedPanel.Visibility = Visibility.Collapsed;
+            ListenBrainzConnectedPanel.Visibility = Visibility.Visible;
+            ListenBrainzUsernameText.Text = $"Connected as {username}";
+        }
+        else
+        {
+            ListenBrainzDisconnectedPanel.Visibility = Visibility.Visible;
+            ListenBrainzConnectedPanel.Visibility = Visibility.Collapsed;
+        }
+
+        ApplyListenBrainzBusyState();
+    }
+
+    private void ApplyListenBrainzBusyState()
+    {
+        var connecting = _isConnectingListenBrainz;
+        ListenBrainzConnectProgress.IsActive = connecting;
+        ListenBrainzConnectProgress.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
+
+        var editable = _service is not null && !connecting;
+        ListenBrainzTokenBox.IsEnabled = editable;
+        ListenBrainzConnectButton.IsEnabled = editable;
+        ListenBrainzDisconnectButton.IsEnabled = editable;
+    }
+
+    private void ShowListenBrainzError(string? message)
+    {
+        ListenBrainzErrorText.Text = message ?? "";
+        ListenBrainzErrorText.Visibility = string.IsNullOrWhiteSpace(message)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
     private void RefreshStartupToggle()
@@ -240,6 +279,55 @@ public sealed partial class SettingsWindow : Window
         {
             _service.SignOut();
         }
+    }
+
+    private async void OnListenBrainzConnectClick(object sender, RoutedEventArgs e)
+    {
+        if (_service is null || _isConnectingListenBrainz)
+        {
+            return;
+        }
+
+        _isConnectingListenBrainz = true;
+        ShowListenBrainzError(null);
+        ApplyListenBrainzBusyState();
+
+        var result = ListenBrainzConnectResult.NetworkError;
+        try
+        {
+            result = await _service.ConnectListenBrainzAsync(ListenBrainzTokenBox.Password ?? "");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Diagnostics.Debug.WriteLine(
+                $"[Scrova] ListenBrainz connect failed: {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            _isConnectingListenBrainz = false;
+            ApplyListenBrainzBusyState();
+        }
+
+        switch (result)
+        {
+            case ListenBrainzConnectResult.Connected:
+                ListenBrainzTokenBox.Password = "";
+                ShowListenBrainzError(null);
+                break;
+
+            case ListenBrainzConnectResult.InvalidToken:
+                ShowListenBrainzError("That token was not accepted.");
+                break;
+
+            default:
+                ShowListenBrainzError("Could not reach ListenBrainz.");
+                break;
+        }
+    }
+
+    private void OnListenBrainzDisconnectClick(object sender, RoutedEventArgs e)
+    {
+        _service?.DisconnectListenBrainz();
     }
 
     private void OnSendNowClick(object sender, RoutedEventArgs e)

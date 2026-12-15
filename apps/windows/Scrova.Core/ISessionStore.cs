@@ -11,13 +11,28 @@ public sealed record LastfmSession(string Username, string SessionKey)
 }
 
 /// <summary>
-/// Abstraction over platform-specific secure storage for the Last.fm session key.
+/// Authenticated ListenBrainz token owned by native secure storage.
+/// </summary>
+public sealed record ListenBrainzSession(string Username, string Token)
+{
+    // Redact the token so accidental logging cannot leak credentials.
+    public override string ToString() =>
+        $"ListenBrainzSession {{ Username = {Username}, Token = [REDACTED] }}";
+}
+
+/// <summary>
+/// Abstraction over platform-specific secure storage for the Last.fm session key
+/// and the ListenBrainz user token.
 /// </summary>
 public interface ISessionStore
 {
     LastfmSession? Load();
     void Save(LastfmSession session);
     void Clear();
+
+    ListenBrainzSession? LoadListenBrainz();
+    void SaveListenBrainz(ListenBrainzSession session);
+    void ClearListenBrainz();
 }
 
 /// <summary>
@@ -27,10 +42,14 @@ public sealed class InMemorySessionStore : ISessionStore
 {
     private readonly object _sync = new();
     private LastfmSession? _session;
+    private ListenBrainzSession? _listenBrainz;
 
-    public InMemorySessionStore(LastfmSession? initial = null)
+    public InMemorySessionStore(
+        LastfmSession? initial = null,
+        ListenBrainzSession? initialListenBrainz = null)
     {
         _session = initial;
+        _listenBrainz = initialListenBrainz;
     }
 
     public LastfmSession? Load()
@@ -55,6 +74,31 @@ public sealed class InMemorySessionStore : ISessionStore
         lock (_sync)
         {
             _session = null;
+        }
+    }
+
+    public ListenBrainzSession? LoadListenBrainz()
+    {
+        lock (_sync)
+        {
+            return _listenBrainz;
+        }
+    }
+
+    public void SaveListenBrainz(ListenBrainzSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        lock (_sync)
+        {
+            _listenBrainz = session;
+        }
+    }
+
+    public void ClearListenBrainz()
+    {
+        lock (_sync)
+        {
+            _listenBrainz = null;
         }
     }
 }

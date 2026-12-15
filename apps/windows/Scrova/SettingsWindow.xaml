@@ -129,6 +129,88 @@
                         Severity="Informational" />
                 </StackPanel>
 
+                <!-- ListenBrainz Account -->
+                <StackPanel Spacing="8">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="ListenBrainz" />
+
+                    <Border
+                        Padding="16"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="12">
+                            <!-- Disconnected -->
+                            <StackPanel
+                                x:Name="ListenBrainzDisconnectedPanel"
+                                Spacing="12">
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="Also send your plays to ListenBrainz, an open, non-profit listening history. Listens on ListenBrainz are public."
+                                    TextWrapping="Wrap" />
+                                <HyperlinkButton
+                                    Padding="0"
+                                    Content="Get your token"
+                                    NavigateUri="https://listenbrainz.org/settings/" />
+                                <PasswordBox
+                                    x:Name="ListenBrainzTokenBox"
+                                    Header="User token" />
+                                <TextBlock
+                                    x:Name="ListenBrainzErrorText"
+                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    TextWrapping="Wrap"
+                                    Visibility="Collapsed" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button
+                                        x:Name="ListenBrainzConnectButton"
+                                        Click="OnListenBrainzConnectClick"
+                                        Content="Connect"
+                                        Style="{StaticResource AccentButtonStyle}" />
+                                    <ProgressRing
+                                        x:Name="ListenBrainzConnectProgress"
+                                        Width="20"
+                                        Height="20"
+                                        IsActive="False"
+                                        Visibility="Collapsed" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Connected -->
+                            <Grid
+                                x:Name="ListenBrainzConnectedPanel"
+                                ColumnSpacing="12"
+                                Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <FontIcon
+                                    VerticalAlignment="Center"
+                                    FontSize="20"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="&#xE77B;" />
+
+                                <TextBlock
+                                    x:Name="ListenBrainzUsernameText"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    TextWrapping="Wrap" />
+
+                                <Button
+                                    x:Name="ListenBrainzDisconnectButton"
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Click="OnListenBrainzDisconnectClick"
+                                    Content="Disconnect" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
                 <!-- Sending Queue -->
                 <StackPanel Spacing="8">
                     <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sending" />

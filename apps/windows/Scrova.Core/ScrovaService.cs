@@ -18,6 +18,14 @@ public abstract record AccountState
     public sealed record SignedIn(string Username) : AccountState;
 }
 
+/// <summary>Outcome of connecting a ListenBrainz token from Settings.</summary>
+public enum ListenBrainzConnectResult
+{
+    Connected,
+    InvalidToken,
+    NetworkError,
+}
+
 /// <summary>
 /// Coordinates the Rust <see cref="IScrova"/> core, secure session storage, Last.fm
 /// authorization, periodic queue flushing, and network-return recovery.
@@ -30,6 +38,8 @@ public sealed class ScrovaService : IDisposable
     public static readonly TimeSpan DefaultFlushInterval = TimeSpan.FromMinutes(5);
 
     private const uint DefaultRecentLimit = 20;
+    private const string ListenBrainzTokenRejectedNotice =
+        "ListenBrainz rejected your token. Paste a new one in Settings.";
 
     private readonly IScrova _scrova;
     private readonly bool _ownsScrova;
@@ -45,6 +55,7 @@ public sealed class ScrovaService : IDisposable
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _authGate = new(1, 1);
     private readonly SemaphoreSlim _flushGate = new(1, 1);
+    private readonly SemaphoreSlim _listenBrainzGate = new(1, 1);
 
     private Timer? _flushTimer;
     private CancellationTokenSource? _approvalCts;
@@ -52,6 +63,7 @@ public sealed class ScrovaService : IDisposable
     private bool _disposed;
 
     private AccountState _account = new AccountState.SignedOut();
+    private string? _listenBrainzUsername;
     private string? _accountNotice;
     private string? _lastError;
     private bool _isSending;
@@ -129,7 +141,7 @@ public sealed class ScrovaService : IDisposable
             ownsScrova: true,
             monitorNetwork: enableBackgroundSync);
 
-        if (enableBackgroundSync && service.Account is AccountState.SignedIn)
+        if (enableBackgroundSync && service.CanSendScrobbles)
         {
             _ = service.FlushAsync();
         }
@@ -146,6 +158,15 @@ public sealed class ScrovaService : IDisposable
     {
         get { lock (_stateLock) return _account; }
     }
+
+    /// <summary>ListenBrainz account username, or null when disconnected.</summary>
+    public string? ListenBrainzUsername
+    {
+        get { lock (_stateLock) return _listenBrainzUsername; }
+    }
+
+    /// <summary>Whether Last.fm or ListenBrainz can currently receive scrobbles.</summary>
+    public bool CanSendScrobbles => Account is AccountState.SignedIn || ListenBrainzUsername is not null;
 
     public string? AccountNotice
     {
@@ -280,7 +301,7 @@ public sealed class ScrovaService : IDisposable
             switch (output)
             {
                 case EngineOutput.NowPlaying nowPlaying:
-                    if (Account is AccountState.SignedIn)
+                    if (CanSendScrobbles)
                     {
                         // Last.fm asks clients not to retry Now Playing updates; fire and drop transient errors.
                         _ = SendNowPlayingAsync(nowPlaying.Track);
@@ -319,6 +340,10 @@ public sealed class ScrovaService : IDisposable
         catch (ScrovaException.SessionInvalid)
         {
             await HandleSessionInvalidAsync().ConfigureAwait(false);
+        }
+        catch (ScrovaException.ListenBrainzTokenInvalid)
+        {
+            await HandleListenBrainzTokenInvalidAsync().ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -542,11 +567,112 @@ public sealed class ScrovaService : IDisposable
         NotifyStateChanged();
     }
 
+    // ---- ListenBrainz ----
+
+    public async Task<ListenBrainzConnectResult> ConnectListenBrainzAsync(string token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        if (_disposed)
+        {
+            return ListenBrainzConnectResult.NetworkError;
+        }
+
+        token = token.Trim();
+
+        ListenBrainzAccount account;
+        try
+        {
+            account = await _scrova.ValidateListenbrainzToken(token).ConfigureAwait(false);
+        }
+        catch (ScrovaException.ListenBrainzTokenInvalid)
+        {
+            return ListenBrainzConnectResult.InvalidToken;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Debug.WriteLine($"[Scrova.Core] ListenBrainz token validation failed: {ex.GetType().Name}: {ex.Message}");
+            return ListenBrainzConnectResult.NetworkError;
+        }
+
+        if (_disposed)
+        {
+            return ListenBrainzConnectResult.NetworkError;
+        }
+
+        await _listenBrainzGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+            {
+                return ListenBrainzConnectResult.NetworkError;
+            }
+
+            try
+            {
+                _sessionStore.SaveListenBrainz(new ListenBrainzSession(account.Username, token));
+                _scrova.SetListenbrainzToken(token);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Debug.WriteLine($"[Scrova.Core] ListenBrainz token save failed: {ex.GetType().Name}: {ex.Message}");
+                return ListenBrainzConnectResult.NetworkError;
+            }
+
+            lock (_stateLock)
+            {
+                _listenBrainzUsername = account.Username;
+                _accountNotice = null;
+            }
+        }
+        finally
+        {
+            _listenBrainzGate.Release();
+        }
+
+        NotifyStateChanged();
+        await FlushAsync().ConfigureAwait(false);
+        return ListenBrainzConnectResult.Connected;
+    }
+
+    public void DisconnectListenBrainz()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _listenBrainzGate.Wait();
+        try
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _sessionStore.ClearListenBrainz();
+            _scrova.SetListenbrainzToken(null);
+            lock (_stateLock)
+            {
+                _listenBrainzUsername = null;
+                if (string.Equals(_accountNotice, ListenBrainzTokenRejectedNotice, StringComparison.Ordinal))
+                {
+                    _accountNotice = null;
+                }
+            }
+        }
+        finally
+        {
+            _listenBrainzGate.Release();
+        }
+
+        NotifyStateChanged();
+    }
+
     // ---- Queue & flushing ----
 
     public async Task<FlushReport?> FlushAsync(CancellationToken cancellationToken = default)
     {
-        if (_disposed || Account is not AccountState.SignedIn)
+        if (_disposed || !CanSendScrobbles)
         {
             return null;
         }
@@ -566,7 +692,7 @@ public sealed class ScrovaService : IDisposable
 
         try
         {
-            if (_disposed || Account is not AccountState.SignedIn)
+            if (_disposed || !CanSendScrobbles)
             {
                 return null;
             }
@@ -581,6 +707,11 @@ public sealed class ScrovaService : IDisposable
         catch (ScrovaException.SessionInvalid)
         {
             await HandleSessionInvalidAsync().ConfigureAwait(false);
+            return null;
+        }
+        catch (ScrovaException.ListenBrainzTokenInvalid)
+        {
+            await HandleListenBrainzTokenInvalidAsync().ConfigureAwait(false);
             return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -625,7 +756,7 @@ public sealed class ScrovaService : IDisposable
         }
 
         RefreshQueue();
-        if (retried > 0 && Account is AccountState.SignedIn)
+        if (retried > 0 && CanSendScrobbles)
         {
             await FlushAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -666,8 +797,10 @@ public sealed class ScrovaService : IDisposable
         {
             ScrovaException.Network => "Last.fm is unreachable. Scrobbles stay queued.",
             ScrovaException.ApiKeySuspended => "Last.fm has suspended this build's API key.",
-            ScrovaException.NotSignedIn => "Sign in to Last.fm to send scrobbles.",
+            ScrovaException.NotSignedIn => "Connect Last.fm or ListenBrainz to send scrobbles.",
             ScrovaException.SessionInvalid => "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.",
+            ScrovaException.ListenBrainzTokenInvalid => ListenBrainzTokenRejectedNotice,
+            ScrovaException.ListenBrainz listenBrainz => $"ListenBrainz error {listenBrainz.status}: {listenBrainz.detail}",
             ScrovaException.Lastfm lastfm => $"Last.fm error {lastfm.code}: {lastfm.detail}",
             LastfmApprovalExpiredException expired => expired.Message,
             _ => error.Message,
@@ -691,15 +824,23 @@ public sealed class ScrovaService : IDisposable
     private void RestoreSession()
     {
         var session = _sessionStore.Load();
-        if (session is null)
+        if (session is not null)
         {
-            return;
+            _scrova.SetSessionKey(session.SessionKey);
+            lock (_stateLock)
+            {
+                _account = new AccountState.SignedIn(session.Username);
+            }
         }
 
-        _scrova.SetSessionKey(session.SessionKey);
-        lock (_stateLock)
+        var listenBrainz = _sessionStore.LoadListenBrainz();
+        if (listenBrainz is not null)
         {
-            _account = new AccountState.SignedIn(session.Username);
+            _scrova.SetListenbrainzToken(listenBrainz.Token);
+            lock (_stateLock)
+            {
+                _listenBrainzUsername = listenBrainz.Username;
+            }
         }
     }
 
@@ -726,9 +867,35 @@ public sealed class ScrovaService : IDisposable
         NotifyStateChanged();
     }
 
+    private async Task HandleListenBrainzTokenInvalidAsync()
+    {
+        await _listenBrainzGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _sessionStore.ClearListenBrainz();
+            _scrova.SetListenbrainzToken(null);
+            lock (_stateLock)
+            {
+                _listenBrainzUsername = null;
+                _accountNotice = ListenBrainzTokenRejectedNotice;
+            }
+        }
+        finally
+        {
+            _listenBrainzGate.Release();
+        }
+
+        NotifyStateChanged();
+    }
+
     private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
     {
-        if (e.IsAvailable && !_disposed && Account is AccountState.SignedIn && PendingCount > 0)
+        if (e.IsAvailable && !_disposed && CanSendScrobbles && PendingCount > 0)
         {
             _ = FlushAsync();
         }
@@ -769,6 +936,7 @@ public sealed class ScrovaService : IDisposable
 
         _authGate.Dispose();
         _flushGate.Dispose();
+        _listenBrainzGate.Dispose();
         StateChanged = null;
     }
 }

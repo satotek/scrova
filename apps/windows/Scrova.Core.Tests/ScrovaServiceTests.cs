@@ -241,14 +241,198 @@ public sealed class ScrovaServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ConnectListenBrainzValidatesPersistsSetsAndFlushes()
+    {
+        var fake = new FakeScrova
+        {
+            ValidListenBrainzToken = "lb-valid",
+            ListenBrainzUsername = "carol",
+        };
+        var store = new InMemorySessionStore();
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
+
+        var raised = 0;
+        service.StateChanged += (_, _) => raised++;
+
+        var result = await service.ConnectListenBrainzAsync("  lb-valid  ");
+
+        Assert.Equal(ListenBrainzConnectResult.Connected, result);
+        Assert.Equal("carol", service.ListenBrainzUsername);
+        Assert.Equal(new ListenBrainzSession("carol", "lb-valid"), store.LoadListenBrainz());
+        Assert.Equal("lb-valid", fake.ListenBrainzToken);
+        Assert.Equal(1, fake.ValidateListenBrainzCalls);
+        Assert.Equal(1, fake.FlushCalls);
+        Assert.True(service.CanSendScrobbles);
+        Assert.True(raised > 0);
+    }
+
+    [Fact]
+    public async Task ConnectListenBrainzRejectsInvalidTokenWithoutPersisting()
+    {
+        var fake = new FakeScrova { ValidListenBrainzToken = "lb-valid" };
+        var store = new InMemorySessionStore();
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
+
+        var result = await service.ConnectListenBrainzAsync("wrong-token");
+
+        Assert.Equal(ListenBrainzConnectResult.InvalidToken, result);
+        Assert.Null(service.ListenBrainzUsername);
+        Assert.Null(store.LoadListenBrainz());
+        Assert.Null(fake.ListenBrainzToken);
+        Assert.Equal(0, fake.FlushCalls);
+        Assert.False(service.CanSendScrobbles);
+    }
+
+    [Fact]
+    public async Task ConnectListenBrainzReportsNetworkFailureWithoutPersisting()
+    {
+        var fake = new FakeScrova
+        {
+            OnValidateListenBrainzToken = _ => throw new ScrovaException.Network("offline"),
+        };
+        var store = new InMemorySessionStore();
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
+
+        var result = await service.ConnectListenBrainzAsync("lb-valid");
+
+        Assert.Equal(ListenBrainzConnectResult.NetworkError, result);
+        Assert.Null(service.ListenBrainzUsername);
+        Assert.Null(store.LoadListenBrainz());
+        Assert.Null(fake.ListenBrainzToken);
+        Assert.Equal(0, fake.FlushCalls);
+    }
+
+    [Fact]
+    public void DisconnectListenBrainzClearsPersistedTokenAndState()
+    {
+        var fake = new FakeScrova();
+        var store = new InMemorySessionStore(
+            initialListenBrainz: new ListenBrainzSession("dave", "lb-token"));
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
+
+        Assert.Equal("dave", service.ListenBrainzUsername);
+        Assert.Equal("lb-token", fake.ListenBrainzToken);
+
+        var raised = 0;
+        service.StateChanged += (_, _) => raised++;
+
+        service.DisconnectListenBrainz();
+
+        Assert.Null(service.ListenBrainzUsername);
+        Assert.Null(store.LoadListenBrainz());
+        Assert.Null(fake.ListenBrainzToken);
+        Assert.False(service.CanSendScrobbles);
+        Assert.True(raised > 0);
+    }
+
+    [Fact]
+    public void ServiceRestoresAndDisconnectsPersistedListenBrainzSession()
+    {
+        var store = new InMemorySessionStore(
+            initialListenBrainz: new ListenBrainzSession("carol", "lb-persisted"));
+        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(NewDatabasePath(), "key", "secret"));
+        using var service = new ScrovaService(
+            core,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"));
+
+        Assert.Equal("carol", service.ListenBrainzUsername);
+        Assert.True(core.IsListenbrainzConnected());
+
+        service.DisconnectListenBrainz();
+
+        Assert.Null(service.ListenBrainzUsername);
+        Assert.False(core.IsListenbrainzConnected());
+    }
+
+    [Fact]
+    public async Task FlushSendsWhenOnlyListenBrainzIsConnected()
+    {
+        var fake = new FakeScrova();
+        var store = new InMemorySessionStore(
+            initialListenBrainz: new ListenBrainzSession("carol", "lb-token"));
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
+
+        await service.FlushAsync();
+
+        Assert.Equal(1, fake.FlushCalls);
+    }
+
+    [Fact]
+    public async Task FlushWithInvalidListenBrainzTokenClearsTokenAndKeepsNotice()
+    {
+        var fake = new FakeScrova
+        {
+            OnFlush = () => throw new ScrovaException.ListenBrainzTokenInvalid(),
+        };
+        var store = new InMemorySessionStore(
+            initialListenBrainz: new ListenBrainzSession("carol", "lb-revoked"));
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
+
+        Assert.Equal("carol", service.ListenBrainzUsername);
+
+        await service.FlushAsync();
+
+        Assert.Null(service.ListenBrainzUsername);
+        Assert.Null(store.LoadListenBrainz());
+        Assert.Null(fake.ListenBrainzToken);
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+        Assert.Equal(
+            "ListenBrainz rejected your token. Paste a new one in Settings.",
+            service.AccountNotice);
+    }
+
+    [Fact]
+    public void DescribeErrorMapsListenBrainzAndNotSignedInMessages()
+    {
+        Assert.Equal(
+            "Connect Last.fm or ListenBrainz to send scrobbles.",
+            ScrovaService.DescribeError(new ScrovaException.NotSignedIn()));
+        Assert.Equal(
+            "ListenBrainz rejected your token. Paste a new one in Settings.",
+            ScrovaService.DescribeError(new ScrovaException.ListenBrainzTokenInvalid()));
+        Assert.Equal(
+            "ListenBrainz error 503: unavailable",
+            ScrovaService.DescribeError(new ScrovaException.ListenBrainz(503, "unavailable")));
+    }
+
+    [Fact]
     public void SecretsAreRedactedInToString()
     {
         var creds = new LastfmCredentials("api-key-val", "super-secret-val");
         var session = new LastfmSession("alice", "session-secret-val");
+        var listenBrainz = new ListenBrainzSession("alice", "lb-secret-val");
 
         Assert.DoesNotContain("super-secret-val", creds.ToString());
         Assert.DoesNotContain("session-secret-val", session.ToString());
+        Assert.DoesNotContain("lb-secret-val", listenBrainz.ToString());
         Assert.Contains("alice", session.ToString());
+        Assert.Contains("alice", listenBrainz.ToString());
     }
 
     [Fact]
@@ -338,12 +522,17 @@ public sealed class ScrovaServiceTests : IDisposable
     private sealed class FakeScrova : IScrova
     {
         public string? SessionKey { get; private set; }
+        public string? ListenBrainzToken { get; private set; }
+        public string ValidListenBrainzToken { get; set; } = "lb-valid";
+        public string ListenBrainzUsername { get; set; } = "carol";
         public int BeginAuthorizationCalls { get; private set; }
         public int FlushCalls { get; private set; }
         public int RetryFailedCalls { get; private set; }
+        public int ValidateListenBrainzCalls { get; private set; }
         public uint RetryFailedResult { get; set; }
         public Queue<Func<LastfmAccount>> CompleteResults { get; } = new();
         public Func<string, LastfmAccount>? OnCompleteAuthorization { get; set; }
+        public Func<string, ListenBrainzAccount>? OnValidateListenBrainzToken { get; set; }
         public Func<FlushReport>? OnFlush { get; set; }
         public ScrobbleRules Rules { get; private set; } = ScrobbleTiming.LastfmDefault;
         public List<PlaybackEvent> ObservedEvents { get; } = [];
@@ -383,6 +572,7 @@ public sealed class ScrovaServiceTests : IDisposable
             ObservedEvents.Add(@event);
             return [];
         }
+        public bool IsListenbrainzConnected() => ListenBrainzToken is not null;
         public bool IsSignedIn() => SessionKey is not null;
         public DateTime? LibraryScannedAt(string source) => null;
         public ulong PendingCount() => 0;
@@ -399,8 +589,25 @@ public sealed class ScrovaServiceTests : IDisposable
         public HistoryPage ScrobbleHistory(uint limit, HistoryCursor? before) => new([], null);
         public ScrobbleRules ScrobbleRules() => Rules;
         public SessionProgress? SessionProgress(string source) => null;
+        public void SetListenbrainzToken(string? token) => ListenBrainzToken = token;
         public void SetSessionKey(string? sessionKey) => SessionKey = sessionKey;
         public void SetScrobbleRules(ScrobbleRules rules) => Rules = rules;
         public Task UpdateNowPlaying(Track track) => Task.CompletedTask;
+
+        public Task<ListenBrainzAccount> ValidateListenbrainzToken(string token)
+        {
+            ValidateListenBrainzCalls++;
+            if (OnValidateListenBrainzToken is not null)
+            {
+                return Task.FromResult(OnValidateListenBrainzToken(token));
+            }
+
+            if (!string.Equals(token, ValidListenBrainzToken, StringComparison.Ordinal))
+            {
+                throw new ScrovaException.ListenBrainzTokenInvalid();
+            }
+
+            return Task.FromResult(new ListenBrainzAccount(ListenBrainzUsername));
+        }
     }
 }
