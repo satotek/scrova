@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.satotek.scrova.MainViewModel
 import dev.satotek.scrova.R
+import dev.satotek.scrova.account.ListenBrainzState
 import dev.satotek.scrova.account.SignInState
 import dev.satotek.scrova.playback.NowPlaying
 import uniffi.scrova_core.PlaybackState
@@ -58,6 +59,7 @@ fun HomeScreen(model: MainViewModel, onHistory: () -> Unit, onSettings: () -> Un
     val nowPlaying by model.nowPlaying.collectAsState()
     val recent by model.recent.collectAsState()
     val signIn by model.signInState.collectAsState()
+    val listenBrainz by model.listenBrainzState.collectAsState()
     val access by model.notificationAccess.collectAsState()
     val failed by model.failed.collectAsState()
     // The count the user waved away; the card returns once it changes.
@@ -78,7 +80,7 @@ fun HomeScreen(model: MainViewModel, onHistory: () -> Unit, onSettings: () -> Un
         // At most one notice, the most pressing first, so a bad moment never
         // stacks cards on top of the artwork. Signed out, nothing can be
         // retried anyway.
-        if (signIn !is SignInState.SignedIn) {
+        if (signIn !is SignInState.SignedIn && listenBrainz !is ListenBrainzState.Connected) {
             TextButton(onClick = onSettings, contentPadding = PaddingValues(0.dp)) {
                 Text(stringResource(R.string.home_sign_in_prompt))
             }

@@ -23,6 +23,10 @@ class LastfmSession(val sessionKey: String, val username: String) {
     override fun toString(): String = "LastfmSession(username=$username, sessionKey=<redacted>)"
 }
 
+class ListenBrainzSession(val token: String, val username: String) {
+    override fun toString(): String = "ListenBrainzSession(username=$username, token=<redacted>)"
+}
+
 class SessionStore(context: Context) {
     // Credentials must not be restored onto a device without its Keystore key.
     private val dataStore = DataStoreFactory.create(
@@ -30,8 +34,14 @@ class SessionStore(context: Context) {
         corruptionHandler = ReplaceFileCorruptionHandler { null },
         produceFile = { context.applicationContext.noBackupFilesDir.resolve("lastfm-session.bin") },
     )
+    private val listenBrainzDataStore = DataStoreFactory.create(
+        serializer = ListenBrainzSerializer(::sessionKey),
+        corruptionHandler = ReplaceFileCorruptionHandler { null },
+        produceFile = { context.applicationContext.noBackupFilesDir.resolve("listenbrainz-session.bin") },
+    )
 
     val session: Flow<LastfmSession?> = dataStore.data
+    val listenBrainzSession: Flow<ListenBrainzSession?> = listenBrainzDataStore.data
 
     suspend fun load(): LastfmSession? = session.first()
 
@@ -41,6 +51,16 @@ class SessionStore(context: Context) {
 
     suspend fun clear() {
         dataStore.updateData { null }
+    }
+
+    suspend fun loadListenBrainz(): ListenBrainzSession? = listenBrainzSession.first()
+
+    suspend fun saveListenBrainz(session: ListenBrainzSession) {
+        listenBrainzDataStore.updateData { session }
+    }
+
+    suspend fun clearListenBrainz() {
+        listenBrainzDataStore.updateData { null }
     }
 
     private fun sessionKey(): SecretKey {
@@ -108,5 +128,51 @@ internal class SessionSerializer(private val key: () -> SecretKey) : Serializer<
 
     private companion object {
         val AAD = "scrova.lastfm.session.v1".toByteArray(Charsets.UTF_8)
+    }
+}
+
+internal class ListenBrainzSerializer(private val key: () -> SecretKey) : Serializer<ListenBrainzSession?> {
+    override val defaultValue: ListenBrainzSession? = null
+
+    override suspend fun readFrom(input: InputStream): ListenBrainzSession? {
+        try {
+            val bytes = input.readBytes()
+            if (bytes.contentEquals(byteArrayOf(0))) return null
+            require(bytes.size > 13 && bytes[0] == 1.toByte())
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
+            cipher.updateAAD(AAD)
+            return DataInputStream(cipher.doFinal(bytes.copyOfRange(13, bytes.size)).inputStream()).use {
+                val session = ListenBrainzSession(it.readUTF(), it.readUTF())
+                require(it.read() == -1)
+                session
+            }
+        } catch (error: Exception) {
+            // Do not attach errors that could contain credential payloads.
+            throw CorruptionException("Stored ListenBrainz session could not be decrypted.")
+        }
+    }
+
+    override suspend fun writeTo(t: ListenBrainzSession?, output: OutputStream) {
+        if (t == null) {
+            output.write(0)
+            return
+        }
+        val plain = java.io.ByteArrayOutputStream().also { buffer ->
+            DataOutputStream(buffer).use {
+                it.writeUTF(t.token)
+                it.writeUTF(t.username)
+            }
+        }.toByteArray()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.updateAAD(AAD)
+        output.write(1)
+        output.write(cipher.iv)
+        output.write(cipher.doFinal(plain))
+    }
+
+    private companion object {
+        val AAD = "scrova.listenbrainz.session.v1".toByteArray(Charsets.UTF_8)
     }
 }

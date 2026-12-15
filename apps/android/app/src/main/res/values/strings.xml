@@ -21,7 +21,7 @@
     <string name="title_licenses">Open-source licenses</string>
 
     <!-- Now playing -->
-    <string name="home_sign_in_prompt">Sign in to Last.fm in Settings to send scrobbles.</string>
+    <string name="home_sign_in_prompt">Connect Last.fm or ListenBrainz to send scrobbles.</string>
     <string name="home_nothing_playing">Nothing playing</string>
     <string name="home_nothing_playing_detail">Play something in any music app and it shows up here.</string>
     <string name="home_paused">Paused</string>
@@ -73,6 +73,16 @@
     <string name="settings_reopen_approval">Open approval page again</string>
     <string name="settings_open_profile">Open Last.fm profile</string>
     <string name="settings_sign_out">Sign out</string>
+    <string name="settings_section_listenbrainz">ListenBrainz</string>
+    <string name="settings_listenbrainz_body">Also send your plays to ListenBrainz, an open, non-profit listening history. Listens on ListenBrainz are public.</string>
+    <string name="settings_listenbrainz_get_token">Get your token</string>
+    <string name="settings_listenbrainz_token_label">User token</string>
+    <string name="settings_listenbrainz_connect">Connect</string>
+    <string name="settings_listenbrainz_connected_as">Connected as %1$s</string>
+    <string name="settings_listenbrainz_disconnect">Disconnect</string>
+    <string name="settings_listenbrainz_invalid_token">That token was not accepted.</string>
+    <string name="settings_listenbrainz_unreachable">Could not reach ListenBrainz.</string>
+    <string name="listenbrainz_notice_rejected">ListenBrainz rejected your token. Paste a new one in Settings.</string>
     <string name="settings_section_sending">Sending</string>
     <string name="settings_waiting">Waiting to send: %1$d</string>
     <string name="settings_failed">Not sent: %1$d</string>

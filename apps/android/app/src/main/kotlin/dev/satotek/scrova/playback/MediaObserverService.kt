@@ -14,9 +14,11 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.util.Log
+import dev.satotek.scrova.account.listenBrainz
 import dev.satotek.scrova.scrovaApp
 import dev.satotek.scrova.sync.FlushScheduler
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +27,7 @@ import kotlinx.coroutines.launch
 import uniffi.scrova_core.EngineOutput
 import uniffi.scrova_core.PlaybackEvent
 import uniffi.scrova_core.PlaybackState as CoreState
+import uniffi.scrova_ffi.ScrovaException
 
 /**
  * Observes every app's media session. Notification access is the documented
@@ -177,9 +180,22 @@ class MediaObserverService : NotificationListenerService() {
         }
         for (output in outputs) {
             when (output) {
-                is EngineOutput.NowPlaying -> if (scrova.isSignedIn()) {
-                    // Last.fm asks clients not to retry Now Playing; drop failures.
-                    scope.launch { runCatching { scrova.updateNowPlaying(output.track) } }
+                is EngineOutput.NowPlaying -> if (scrova.isSignedIn() || scrova.isListenbrainzConnected()) {
+                    scope.launch {
+                        try {
+                            scrova.updateNowPlaying(output.track)
+                        } catch (_: ScrovaException.ListenBrainzTokenInvalid) {
+                            listenBrainz.handleTokenRejected()
+                        } catch (error: ScrovaException.ListenBrainz) {
+                            // Last.fm asks clients not to retry Now Playing, so
+                            // failures stay best effort for both services.
+                            Log.w(TAG, "ListenBrainz Now Playing update failed: ${error.status}")
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Now Playing update failed: ${error.javaClass.simpleName}: ${error.message}")
+                        }
+                    }
                 }
                 is EngineOutput.Scrobble -> {
                     PlaybackRepository.notifyQueueChanged()

@@ -10,6 +10,8 @@ import android.widget.Toast
 import dev.satotek.scrova.R
 import dev.satotek.scrova.playback.MediaObserverService
 
+internal const val LISTENBRAINZ_SETTINGS_URL = "https://listenbrainz.org/settings/"
+
 internal fun lastfmTrackUrl(artist: String, title: String): String =
     "https://www.last.fm/music/${encodePathSegment(artist)}/_/${encodePathSegment(title)}"
 

@@ -1,6 +1,7 @@
 package dev.satotek.scrova
 
 import android.app.Application
+import dev.satotek.scrova.account.listenBrainz
 import dev.satotek.scrova.account.signIn
 import dev.satotek.scrova.settings.ScrobbleTiming
 import dev.satotek.scrova.sync.FlushScheduler
@@ -30,9 +31,12 @@ class ScrovaApplication : Application() {
         )
         scrova.setScrobbleRules(ScrobbleTiming.load(this))
         // The process is often started by the system binding the notification
-        // listener, with no activity; the session must be restored either way
-        // or scrobbles queue up unsent.
-        MainScope().launch { signIn.restore() }
+        // listener, with no activity; saved credentials must be restored either
+        // way or scrobbles queue up unsent.
+        MainScope().launch {
+            signIn.restore()
+            listenBrainz.restore()
+        }
         FlushScheduler.ensurePeriodic(this)
     }
 

@@ -5,6 +5,7 @@ import android.app.Application
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.satotek.scrova.account.listenBrainz
 import dev.satotek.scrova.account.signIn
 import dev.satotek.scrova.playback.PlaybackRepository
 import dev.satotek.scrova.settings.ScrobbleTiming
@@ -23,11 +24,15 @@ import uniffi.scrova_ffi.ScrobbleRecord
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val scrova = app.scrovaApp.scrova
     private val signIn = app.signIn
+    private val listenBrainz = app.listenBrainz
     private var queueRefresh: Job? = null
 
     val nowPlaying = PlaybackRepository.nowPlaying
     val signInState = signIn.state
     val signInNotice = signIn.notices
+    val listenBrainzState = listenBrainz.state
+    val listenBrainzConnectError = listenBrainz.connectError
+    val listenBrainzNotice = listenBrainz.notice
 
     private val recentState = MutableStateFlow<List<ScrobbleRecord>>(emptyList())
     val recent: StateFlow<List<ScrobbleRecord>> = recentState.asStateFlow()
@@ -75,6 +80,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun reopenApproval(activity: Activity) = signIn.reopen(activity)
     fun cancelSignIn() = signIn.cancel()
     fun signOut() = viewModelScope.launch { signIn.signOut() }
+    fun connectListenBrainz(token: String) = listenBrainz.connect(token)
+    fun clearListenBrainzConnectError() = listenBrainz.clearConnectError()
+    fun disconnectListenBrainz() = viewModelScope.launch { listenBrainz.disconnect() }
     fun sendNow() = FlushScheduler.flushSoon(getApplication())
 
     /**

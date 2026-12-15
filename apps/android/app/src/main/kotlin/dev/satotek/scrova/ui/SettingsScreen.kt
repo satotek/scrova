@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -23,15 +24,18 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -39,9 +43,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.satotek.scrova.MainViewModel
 import dev.satotek.scrova.R
+import dev.satotek.scrova.account.ListenBrainzConnectError
+import dev.satotek.scrova.account.ListenBrainzNotice
+import dev.satotek.scrova.account.ListenBrainzState
 import dev.satotek.scrova.account.SignInState
 import dev.satotek.scrova.settings.ScrobbleTiming
 
@@ -49,12 +58,19 @@ import dev.satotek.scrova.settings.ScrobbleTiming
 fun SettingsScreen(model: MainViewModel, onAbout: () -> Unit) {
     val state by model.signInState.collectAsState()
     val notice by model.signInNotice.collectAsState()
+    val listenBrainz by model.listenBrainzState.collectAsState()
+    val listenBrainzError by model.listenBrainzConnectError.collectAsState()
+    val listenBrainzNotice by model.listenBrainzNotice.collectAsState()
+    val listenBrainzConnected = listenBrainz is ListenBrainzState.Connected
     val pending by model.pending.collectAsState()
     val failed by model.failed.collectAsState()
     val recent by model.recent.collectAsState()
     val access by model.notificationAccess.collectAsState()
     val rules by model.scrobbleRules.collectAsState()
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
+    // Not rememberSaveable: the token is a secret and should not land in saved state.
+    var listenBrainzToken by remember { mutableStateOf("") }
+    LaunchedEffect(listenBrainzConnected) { if (listenBrainzConnected) listenBrainzToken = "" }
     val context = LocalContext.current
     val activity = context as Activity
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -88,9 +104,67 @@ fun SettingsScreen(model: MainViewModel, onAbout: () -> Unit) {
             }
         }
         item {
+            SettingsSection(stringResource(R.string.settings_section_listenbrainz)) {
+                if (listenBrainzNotice == ListenBrainzNotice.TokenRejected) {
+                    Text(
+                        stringResource(R.string.listenbrainz_notice_rejected),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                when (val current = listenBrainz) {
+                    is ListenBrainzState.Connected -> {
+                        Text(stringResource(R.string.settings_listenbrainz_connected_as, current.username), style = MaterialTheme.typography.bodyLarge)
+                        TextButton(
+                            onClick = model::disconnectListenBrainz,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) { Text(stringResource(R.string.settings_listenbrainz_disconnect)) }
+                    }
+                    ListenBrainzState.Disconnected, ListenBrainzState.Connecting -> {
+                        val connecting = current is ListenBrainzState.Connecting
+                        Text(stringResource(R.string.settings_listenbrainz_body), style = MaterialTheme.typography.bodyMedium)
+                        FilledTonalButton(onClick = { openExternal(context, LISTENBRAINZ_SETTINGS_URL) }) {
+                            Text(stringResource(R.string.settings_listenbrainz_get_token))
+                        }
+                        OutlinedTextField(
+                            value = listenBrainzToken,
+                            onValueChange = {
+                                listenBrainzToken = it
+                                model.clearListenBrainzConnectError()
+                            },
+                            label = { Text(stringResource(R.string.settings_listenbrainz_token_label)) },
+                            singleLine = true,
+                            enabled = !connecting,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        listenBrainzError?.let { error ->
+                            Text(
+                                stringResource(
+                                    when (error) {
+                                        ListenBrainzConnectError.InvalidToken -> R.string.settings_listenbrainz_invalid_token
+                                        ListenBrainzConnectError.Unreachable -> R.string.settings_listenbrainz_unreachable
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(onClick = { model.connectListenBrainz(listenBrainzToken) }, enabled = !connecting) {
+                                Text(stringResource(R.string.settings_listenbrainz_connect))
+                            }
+                            if (connecting) LoadingIndicator(Modifier.size(40.dp))
+                        }
+                    }
+                }
+            }
+        }
+        item {
             SettingsSection(stringResource(R.string.settings_section_sending)) {
                 Text(stringResource(R.string.settings_waiting, pending.toLong()), style = MaterialTheme.typography.bodyLarge)
-                FilledTonalButton(onClick = model::sendNow, enabled = pending > 0uL && state is SignInState.SignedIn) { Text(stringResource(R.string.action_send_now)) }
+                FilledTonalButton(onClick = model::sendNow, enabled = pending > 0uL && (state is SignInState.SignedIn || listenBrainzConnected)) { Text(stringResource(R.string.action_send_now)) }
                 // Only while there is something to explain, so a healthy queue
                 // keeps the section to its plain rows.
                 if (failed > 0uL) {

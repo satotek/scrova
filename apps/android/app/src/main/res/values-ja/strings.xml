@@ -19,7 +19,7 @@
     <string name="title_licenses">オープンソースライセンス</string>
 
     <!-- Now playing -->
-    <string name="home_sign_in_prompt">Scrobbleを送信するには、設定でLast.fmにサインインしてください。</string>
+    <string name="home_sign_in_prompt">Last.fmかListenBrainzに接続すると、Scrobbleを送信できます。</string>
     <string name="home_nothing_playing">再生中の曲はありません</string>
     <string name="home_nothing_playing_detail">音楽アプリで曲を再生すると、ここに表示されます。</string>
     <string name="home_paused">一時停止中</string>
@@ -66,6 +66,16 @@
     <string name="settings_reopen_approval">承認ページをもう一度開く</string>
     <string name="settings_open_profile">Last.fmのプロフィールを開く</string>
     <string name="settings_sign_out">サインアウト</string>
+    <string name="settings_section_listenbrainz">ListenBrainz</string>
+    <string name="settings_listenbrainz_body">再生した曲をListenBrainzにも送信します。ListenBrainzはオープンで非営利の再生履歴サービスです。ListenBrainzの再生記録は公開されます。</string>
+    <string name="settings_listenbrainz_get_token">トークンを取得</string>
+    <string name="settings_listenbrainz_token_label">ユーザートークン</string>
+    <string name="settings_listenbrainz_connect">接続</string>
+    <string name="settings_listenbrainz_connected_as">%1$sとして接続中</string>
+    <string name="settings_listenbrainz_disconnect">接続を解除</string>
+    <string name="settings_listenbrainz_invalid_token">このトークンは受け付けられませんでした。</string>
+    <string name="settings_listenbrainz_unreachable">ListenBrainzに接続できませんでした。</string>
+    <string name="listenbrainz_notice_rejected">ListenBrainzがトークンを拒否しました。設定で新しいトークンを貼り付けてください。</string>
     <string name="settings_section_sending">送信</string>
     <string name="settings_waiting">送信待ち: %1$d件</string>
     <string name="settings_failed">送信失敗: %1$d件</string>
