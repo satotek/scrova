@@ -23,10 +23,18 @@ final class NowPlayingObserver {
     /// What was playing when we were backgrounded, held back until we know
     /// whether the same track is still playing on return.
     private var leftWhilePlaying: PlaybackEvent?
+    /// Until this time, incomplete snapshots are skipped. Right after the app
+    /// comes back, Music can report stopped, no item or no playhead for a
+    /// moment. Passing that on would make the engine treat the track that is
+    /// already playing as one it watched start, and count it from zero.
+    private var settleUntil: Date?
     private var artworkItemID: MPMediaEntityPersistentID?
     private var artworkChangedAt = Date.distantPast
     private var artworkLoading = false
     private static let artworkSettleTime: TimeInterval = 15
+    /// Comfortably longer than Music takes to report a full snapshot on return,
+    /// and short enough that a real stop still reaches the engine quickly.
+    private static let returnSettleTime: TimeInterval = 10
 
     var authorizationStatus: MPMediaLibraryAuthorizationStatus {
         MPMediaLibrary.authorizationStatus()
@@ -69,7 +77,10 @@ final class NowPlayingObserver {
         let wasForeground = foreground
         foreground = isForeground
         if isForeground {
-            if !wasForeground { reconcileTimeAway() }
+            if !wasForeground {
+                settleUntil = Date().addingTimeInterval(Self.returnSettleTime)
+                reconcileTimeAway()
+            }
             startPolling()
             poll()
         } else if wasForeground {
@@ -111,7 +122,16 @@ final class NowPlayingObserver {
 
     func poll() {
         guard foreground else { return }
-        onEvent?(makeEvent(forcingPause: false))
+        let event = makeEvent(forcingPause: false)
+        if let settleUntil {
+            let complete = event.track != nil && event.position != nil
+            if !complete && Date() < settleUntil {
+                updateArtwork()
+                return
+            }
+            self.settleUntil = nil
+        }
+        onEvent?(event)
         updateArtwork()
     }
 
