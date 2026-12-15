@@ -15,6 +15,7 @@ crate-type = ["lib", "staticlib", "cdylib"]
 [dependencies]
 scrova-core = { workspace = true, features = ["uniffi"] }
 scrova-lastfm.workspace = true
+scrova-listenbrainz.workspace = true
 scrova-storage.workspace = true
 thiserror.workspace = true
 tokio = { version = "1", features = ["sync"] }
@@ -22,6 +23,7 @@ tokio = { version = "1", features = ["sync"] }
 uniffi = { workspace = true, features = ["tokio"] }
 
 [dev-dependencies]
+serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 wiremock = "0.6"

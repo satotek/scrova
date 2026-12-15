@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 use scrova_core::{
     LibraryItem, PlaybackEvent, PlaybackState, Scrobble, ScrobbleOrigin, TimestampAccuracy, Track,
 };
-use wiremock::matchers::{body_string_contains, method};
+use wiremock::matchers::{body_partial_json, body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
@@ -60,7 +60,9 @@ fn library_item(play_count: u64, last_played_at: Option<SystemTime>) -> LibraryI
 async fn setup() -> (MockServer, Arc<Scrova>) {
     let server = MockServer::start().await;
     let lastfm = LastfmClient::with_base_url(Credentials::new("key", "secret"), server.uri());
-    let scrova = Scrova::with_parts(Store::open_in_memory().unwrap(), lastfm).unwrap();
+    let listenbrainz = ListenBrainzClient::with_base_url(server.uri());
+    let scrova =
+        Scrova::with_parts(Store::open_in_memory().unwrap(), lastfm, listenbrainz).unwrap();
     (server, scrova)
 }
 
@@ -680,4 +682,173 @@ async fn recently_played_same_list_is_idempotent() {
         .unwrap();
     assert_eq!(second.queued, 0);
     assert_eq!(scrova.pending_count().unwrap(), 1);
+}
+
+/// Plays one track called `title` to completion, starting at `start`.
+fn play_titled(scrova: &Scrova, title: &str, start: u64) {
+    let track = Track {
+        title: title.into(),
+        source_track_id: Some(format!("id-{title}")),
+        ..track()
+    };
+    for s in (0..=200).step_by(5) {
+        scrova
+            .handle_playback_event(PlaybackEvent {
+                track: Some(track.clone()),
+                state: PlaybackState::Playing,
+                position: Some(Duration::from_secs(s)),
+                source: "com.apple.Music".into(),
+                observed_at: SystemTime::UNIX_EPOCH + Duration::from_secs(start + s),
+            })
+            .unwrap();
+    }
+}
+
+fn listenbrainz_ok() -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(serde_json::json!({"status": "ok"}))
+}
+
+#[tokio::test]
+async fn listenbrainz_only_plays_skip_lastfm() {
+    let (server, scrova) = setup().await;
+    Mock::given(method("POST"))
+        .and(path("/1/submit-listens"))
+        .and(header("Authorization", "Token lb"))
+        .respond_with(listenbrainz_ok())
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    scrova.set_listenbrainz_token(Some(" lb ".into()));
+    assert!(scrova.is_listenbrainz_connected());
+    play_one(&scrova);
+    assert_eq!(scrova.pending_count().unwrap(), 1);
+
+    let report = scrova.flush().await.unwrap();
+    assert_eq!(report.submitted, 1);
+    assert_eq!(report.remaining, 0);
+    assert_eq!(scrova.store.pending_count(LASTFM_DESTINATION).unwrap(), 0);
+    let history = scrova.scrobble_history(10, None).unwrap();
+    assert_eq!(history.items.len(), 1);
+    assert_eq!(history.items[0].status, DeliveryStatus::Submitted);
+}
+
+#[tokio::test]
+async fn both_services_receive_each_play_once() {
+    let (server, scrova) = setup().await;
+    Mock::given(method("POST"))
+        .and(body_string_contains("method=track.scrobble"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(ACCEPTED))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/1/submit-listens"))
+        .respond_with(listenbrainz_ok())
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    scrova.set_session_key(Some("sk".into()));
+    scrova.set_listenbrainz_token(Some("lb".into()));
+    play_one(&scrova);
+    assert_eq!(scrova.pending_count().unwrap(), 1);
+
+    let report = scrova.flush().await.unwrap();
+    assert_eq!(report.submitted, 2);
+    assert_eq!(report.remaining, 0);
+    assert_eq!(scrova.recent_scrobbles(10).unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_revoked_listenbrainz_token_does_not_stop_lastfm() {
+    let (server, scrova) = setup().await;
+    Mock::given(method("POST"))
+        .and(body_string_contains("method=track.scrobble"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(ACCEPTED))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/1/submit-listens"))
+        .respond_with(
+            ResponseTemplate::new(401)
+                .set_body_json(serde_json::json!({"code": 401, "error": "Invalid token"})),
+        )
+        .mount(&server)
+        .await;
+
+    scrova.set_session_key(Some("sk".into()));
+    scrova.set_listenbrainz_token(Some("lb".into()));
+    play_one(&scrova);
+
+    assert!(matches!(
+        scrova.flush().await,
+        Err(ScrovaError::ListenBrainzTokenInvalid)
+    ));
+    assert!(!scrova.is_listenbrainz_connected());
+    assert_eq!(scrova.store.pending_count(LASTFM_DESTINATION).unwrap(), 0);
+    // Kept for when the user pastes a new token.
+    assert_eq!(
+        scrova
+            .store
+            .pending_count(LISTENBRAINZ_DESTINATION)
+            .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_rejected_listen_does_not_fail_its_batch() {
+    let (server, scrova) = setup().await;
+    // The whole batch and the bad listen alone are rejected; the good one
+    // alone is accepted.
+    Mock::given(path("/1/submit-listens"))
+        .and(body_partial_json(
+            serde_json::json!({"listen_type": "import"}),
+        ))
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({"error": "bad"})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/1/submit-listens"))
+        .and(body_string_contains("\"track_name\":\"Bad\""))
+        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({"error": "bad"})))
+        .mount(&server)
+        .await;
+    Mock::given(path("/1/submit-listens"))
+        .respond_with(listenbrainz_ok())
+        .mount(&server)
+        .await;
+
+    scrova.set_listenbrainz_token(Some("lb".into()));
+    play_titled(&scrova, "Good", START);
+    play_titled(&scrova, "Bad", START + 1_000);
+
+    let report = scrova.flush().await.unwrap();
+    assert_eq!(report.submitted, 1);
+    assert_eq!(report.failed, 1);
+    assert_eq!(scrova.failed_count().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn validating_a_token_does_not_store_it() {
+    let (server, scrova) = setup().await;
+    Mock::given(method("GET"))
+        .and(path("/1/validate-token"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"code": 200, "valid": true, "user_name": "alice"}),
+            ),
+        )
+        .mount(&server)
+        .await;
+
+    let account = scrova
+        .validate_listenbrainz_token("lb".into())
+        .await
+        .unwrap();
+    assert_eq!(account.username, "alice");
+    assert!(!scrova.is_listenbrainz_connected());
+    assert!(matches!(
+        scrova.validate_listenbrainz_token("  ".into()).await,
+        Err(ScrovaError::ListenBrainzTokenInvalid)
+    ));
 }

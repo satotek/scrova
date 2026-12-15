@@ -27,6 +27,9 @@ pub use scrova_core::{LibraryState, RecentSnapshot};
 /// schema migration because destination is part of the delivery key.
 pub const LASTFM_DESTINATION: &str = "lastfm";
 
+/// Destination identifier for ListenBrainz.
+pub const LISTENBRAINZ_DESTINATION: &str = "listenbrainz";
+
 /// The queue drains oldest listening sessions first. Callers that do not have
 /// a specific batch size can use this value with [`Store::claim_batch`].
 pub const DEFAULT_CLAIM_LIMIT: usize = 50;
@@ -447,6 +450,20 @@ impl Store {
         source: &str,
         scan: LibraryScan<'_>,
     ) -> Result<LibraryScanResult> {
+        self.apply_library_scan_for(source, scan, &[LASTFM_DESTINATION])
+    }
+
+    /// Like [`Self::apply_library_scan`], with recovered scrobbles delivered
+    /// to every destination in `destinations`.
+    pub fn apply_library_scan_for(
+        &self,
+        source: &str,
+        scan: LibraryScan<'_>,
+        destinations: &[&str],
+    ) -> Result<LibraryScanResult> {
+        if destinations.is_empty() {
+            return Err(StoreError::NoDestinations);
+        }
         let now_ms = now_millis()?;
         let mut connection = self.connection();
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -468,8 +485,7 @@ impl Store {
         let mut queued = 0_usize;
         let mut already_queued = 0_usize;
         for scrobble in scan.scrobbles {
-            let (_, inserted) =
-                insert_scrobble(&transaction, scrobble, &[LASTFM_DESTINATION], now_ms)?;
+            let (_, inserted) = insert_scrobble(&transaction, scrobble, destinations, now_ms)?;
             if inserted {
                 queued += 1;
             } else {
@@ -561,6 +577,20 @@ impl Store {
         snapshot: &RecentSnapshot,
         scrobbles: &[Scrobble],
     ) -> Result<LibraryScanResult> {
+        self.apply_recent_played_for(source, snapshot, scrobbles, &[LASTFM_DESTINATION])
+    }
+
+    /// Like [`Self::apply_recent_played`], delivering to `destinations`.
+    pub fn apply_recent_played_for(
+        &self,
+        source: &str,
+        snapshot: &RecentSnapshot,
+        scrobbles: &[Scrobble],
+        destinations: &[&str],
+    ) -> Result<LibraryScanResult> {
+        if destinations.is_empty() {
+            return Err(StoreError::NoDestinations);
+        }
         let now_ms = now_millis()?;
         let mut connection = self.connection();
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -570,8 +600,7 @@ impl Store {
         let mut queued = 0_usize;
         let mut already_queued = 0_usize;
         for scrobble in scrobbles {
-            let (_, inserted) =
-                insert_scrobble(&transaction, scrobble, &[LASTFM_DESTINATION], now_ms)?;
+            let (_, inserted) = insert_scrobble(&transaction, scrobble, destinations, now_ms)?;
             if inserted {
                 queued += 1;
             } else {
@@ -777,23 +806,68 @@ impl Store {
         Ok(changed)
     }
 
+    /// Scrobbles with at least one pending delivery among `destinations`.
+    ///
+    /// Counting scrobbles instead of deliveries keeps a play sent to two
+    /// services from showing up as two waiting items.
+    pub fn pending_scrobble_count(&self, destinations: &[&str]) -> Result<u64> {
+        self.scrobble_count_in_state(destinations, "pending")
+    }
+
+    /// Scrobbles with at least one permanently failed delivery among
+    /// `destinations`.
+    pub fn failed_scrobble_count(&self, destinations: &[&str]) -> Result<u64> {
+        self.scrobble_count_in_state(destinations, "failed")
+    }
+
+    fn scrobble_count_in_state(&self, destinations: &[&str], state: &str) -> Result<u64> {
+        if destinations.is_empty() {
+            return Ok(0);
+        }
+        let placeholders = (2..destinations.len() + 2)
+            .map(|index| format!("?{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT COUNT(DISTINCT scrobble_id) FROM deliveries
+             WHERE state = ?1 AND destination IN ({placeholders})"
+        );
+        let mut values = vec![Value::Text(state.to_owned())];
+        values.extend(destinations.iter().map(|d| Value::Text((*d).to_owned())));
+        let count: i64 = self
+            .connection()
+            .query_row(&sql, params_from_iter(values), |row| row.get(0))?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
     /// Most recently enqueued deliveries, including terminal states.
+    ///
+    /// Each scrobble appears once, as its Last.fm delivery when it has one.
     pub fn recent(&self, limit: usize) -> Result<Vec<QueueItem>> {
+        self.recent_preferring(limit, &[LASTFM_DESTINATION])
+    }
+
+    /// Like [`Self::recent`], showing each scrobble through the first of
+    /// `preferred` it was queued for, or its oldest delivery otherwise.
+    pub fn recent_preferring(&self, limit: usize, preferred: &[&str]) -> Result<Vec<QueueItem>> {
         if limit == 0 {
             return Ok(Vec::new());
         }
 
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let (pick, mut values) = preferred_delivery_clause(preferred, 2);
         let sql = format!(
             "{QUEUE_SELECT}
-             ORDER BY d.created_at_ms DESC, d.id DESC
+             WHERE {pick}
+             ORDER BY s.created_at_ms DESC, s.id DESC
              LIMIT ?1"
         );
+        values.insert(0, Value::Integer(limit));
 
         let connection = self.connection();
         let mut statement = connection.prepare(&sql)?;
         let rows = statement
-            .query_map(params![limit], raw_from_row)?
+            .query_map(params_from_iter(values), raw_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
         rows.into_iter().map(QueueItem::try_from).collect()
@@ -806,6 +880,17 @@ impl Store {
     /// common for recovered plays. The existing `idx_scrobbles_started` index
     /// covers this order, so no extra migration is needed.
     pub fn history_page(&self, limit: usize, before: Option<HistoryCursor>) -> Result<HistoryPage> {
+        self.history_page_preferring(limit, before, &[LASTFM_DESTINATION])
+    }
+
+    /// Like [`Self::history_page`], choosing each scrobble's row as in
+    /// [`Self::recent_preferring`].
+    pub fn history_page_preferring(
+        &self,
+        limit: usize,
+        before: Option<HistoryCursor>,
+        preferred: &[&str],
+    ) -> Result<HistoryPage> {
         if limit == 0 {
             return Ok(HistoryPage {
                 items: Vec::new(),
@@ -814,25 +899,27 @@ impl Store {
         }
 
         let fetch_limit = i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX);
-        let mut values = vec![Value::Text(LASTFM_DESTINATION.to_owned())];
+        let mut values = vec![Value::Integer(fetch_limit)];
         let sql = if let Some(cursor) = before {
             values.push(Value::Integer(system_time_to_millis(cursor.started_at)?));
             values.push(Value::Integer(cursor.id));
-            values.push(Value::Integer(fetch_limit));
+            let (pick, pick_values) = preferred_delivery_clause(preferred, 4);
+            values.extend(pick_values);
             format!(
                 "{QUEUE_SELECT}
-                 WHERE d.destination = ?1
+                 WHERE {pick}
                    AND (s.started_at_ms, s.id) < (?2, ?3)
                  ORDER BY s.started_at_ms DESC, s.id DESC
-                 LIMIT ?4"
+                 LIMIT ?1"
             )
         } else {
-            values.push(Value::Integer(fetch_limit));
+            let (pick, pick_values) = preferred_delivery_clause(preferred, 2);
+            values.extend(pick_values);
             format!(
                 "{QUEUE_SELECT}
-                 WHERE d.destination = ?1
+                 WHERE {pick}
                  ORDER BY s.started_at_ms DESC, s.id DESC
-                 LIMIT ?2"
+                 LIMIT ?1"
             )
         };
 
@@ -888,6 +975,34 @@ impl Store {
         transaction.commit()?;
         Ok(())
     }
+}
+
+/// SQL condition that keeps one delivery per scrobble: the first destination
+/// in `preferred` it was queued for, falling back to its oldest delivery.
+/// Placeholders start at `?first_index`.
+fn preferred_delivery_clause(preferred: &[&str], first_index: usize) -> (String, Vec<Value>) {
+    let ranks = preferred
+        .iter()
+        .enumerate()
+        .map(|(rank, _)| format!("WHEN ?{} THEN {rank}", first_index + rank))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let order = if preferred.is_empty() {
+        "d2.id".to_owned()
+    } else {
+        format!(
+            "CASE d2.destination {ranks} ELSE {} END, d2.id",
+            preferred.len()
+        )
+    };
+    let clause = format!(
+        "d.id = (SELECT d2.id FROM deliveries d2 WHERE d2.scrobble_id = s.id ORDER BY {order} LIMIT 1)"
+    );
+    let values = preferred
+        .iter()
+        .map(|destination| Value::Text((*destination).to_owned()))
+        .collect();
+    (clause, values)
 }
 
 /// Inserts a scrobble and its deliveries inside an existing transaction.

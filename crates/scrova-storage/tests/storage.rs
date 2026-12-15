@@ -3,8 +3,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use scrova_core::{Scrobble, ScrobbleOrigin, TimestampAccuracy, Track};
 use scrova_storage::{
     DEFAULT_CLAIM_LIMIT, DeliveryState, EnqueueOutcome, HistoryCursor, LASTFM_DESTINATION,
-    LibraryScan, LibraryScanResult, LibraryState, MAX_BACKOFF, QueueId, QueueItem, RecentSnapshot,
-    Store, backoff,
+    LISTENBRAINZ_DESTINATION, LibraryScan, LibraryScanResult, LibraryState, MAX_BACKOFF, QueueId,
+    QueueItem, RecentSnapshot, Store, backoff,
 };
 
 fn at(millis: u64) -> SystemTime {
@@ -923,4 +923,108 @@ fn version_two_databases_are_migrated_in_place() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
     assert_eq!(version, 3);
+}
+
+#[test]
+fn history_shows_each_scrobble_once_through_the_preferred_destination() {
+    let store = Store::open_in_memory().unwrap();
+    let both = [LASTFM_DESTINATION, LISTENBRAINZ_DESTINATION];
+    store.enqueue_for(&sample("both", 1_000), &both).unwrap();
+    store
+        .enqueue_for(&sample("lb-only", 2_000), &[LISTENBRAINZ_DESTINATION])
+        .unwrap();
+
+    let page = store.history_page_preferring(10, None, &both).unwrap();
+    let rows: Vec<_> = page
+        .items
+        .iter()
+        .map(|item| (item.scrobble.session_id.as_str(), item.destination.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("lb-only", LISTENBRAINZ_DESTINATION),
+            ("both", LASTFM_DESTINATION)
+        ]
+    );
+
+    let prefer_lb = store
+        .history_page_preferring(10, None, &[LISTENBRAINZ_DESTINATION])
+        .unwrap();
+    assert!(
+        prefer_lb
+            .items
+            .iter()
+            .all(|item| item.destination == LISTENBRAINZ_DESTINATION)
+    );
+
+    let recent = store.recent_preferring(10, &both).unwrap();
+    assert_eq!(recent.len(), 2);
+}
+
+#[test]
+fn history_paging_works_with_preferred_destinations() {
+    let store = Store::open_in_memory().unwrap();
+    let both = [LASTFM_DESTINATION, LISTENBRAINZ_DESTINATION];
+    for (index, start) in [1_000, 2_000, 3_000].into_iter().enumerate() {
+        store
+            .enqueue_for(&sample(&format!("s{index}"), start), &both)
+            .unwrap();
+    }
+    let first = store.history_page_preferring(2, None, &both).unwrap();
+    assert_eq!(first.items.len(), 2);
+    let second = store.history_page_preferring(2, first.next, &both).unwrap();
+    assert_eq!(second.items.len(), 1);
+    assert_eq!(second.items[0].scrobble.session_id, "s0");
+    assert!(second.next.is_none());
+}
+
+#[test]
+fn scrobble_counts_do_not_double_count_destinations() {
+    let store = Store::open_in_memory().unwrap();
+    let both = [LASTFM_DESTINATION, LISTENBRAINZ_DESTINATION];
+    store.enqueue_for(&sample("a", 1_000), &both).unwrap();
+    store.enqueue_for(&sample("b", 2_000), &both).unwrap();
+
+    assert_eq!(store.pending_scrobble_count(&both).unwrap(), 2);
+    assert_eq!(store.pending_count(LASTFM_DESTINATION).unwrap(), 2);
+    assert_eq!(
+        store
+            .pending_scrobble_count(&[LISTENBRAINZ_DESTINATION])
+            .unwrap(),
+        2
+    );
+    assert_eq!(store.pending_scrobble_count(&[]).unwrap(), 0);
+
+    let claimed = store
+        .claim_batch(LISTENBRAINZ_DESTINATION, at(10_000), 10)
+        .unwrap();
+    let ids: Vec<_> = claimed.iter().map(|item| item.id).collect();
+    store.mark_failed(&ids, "bad").unwrap();
+    assert_eq!(store.failed_scrobble_count(&both).unwrap(), 2);
+    assert_eq!(
+        store.failed_scrobble_count(&[LASTFM_DESTINATION]).unwrap(),
+        0
+    );
+    // Last.fm deliveries are still waiting, so both plays still count.
+    assert_eq!(store.pending_scrobble_count(&both).unwrap(), 2);
+}
+
+#[test]
+fn recovery_writes_deliver_to_the_given_destinations() {
+    let store = Store::open_in_memory().unwrap();
+    let scrobble = sample("recovered", 1_000);
+    store
+        .apply_library_scan_for(
+            "com.apple.Music",
+            LibraryScan {
+                baseline: None,
+                states: &[],
+                scrobbles: std::slice::from_ref(&scrobble),
+            },
+            &[LISTENBRAINZ_DESTINATION],
+        )
+        .unwrap();
+    assert_eq!(store.pending_count(LASTFM_DESTINATION).unwrap(), 0);
+    assert_eq!(store.pending_count(LISTENBRAINZ_DESTINATION).unwrap(), 1);
 }

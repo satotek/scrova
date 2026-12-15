@@ -2,6 +2,7 @@ use std::time::SystemTime;
 
 use scrova_core::{ScrobbleOrigin, TimestampAccuracy, Track};
 use scrova_lastfm::ScrobbleRequest;
+use scrova_listenbrainz::{Listen, PlayingNow};
 use scrova_storage::{DeliveryState, QueueItem};
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -12,6 +13,9 @@ pub struct ScrovaConfig {
     /// Overrides the API root; only meant for tests against a mock server.
     #[uniffi(default = None)]
     pub lastfm_base_url: Option<String>,
+    /// Overrides the ListenBrainz API root; only meant for tests.
+    #[uniffi(default = None)]
+    pub listenbrainz_base_url: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -36,6 +40,12 @@ impl std::fmt::Debug for LastfmAccount {
             .field("subscriber", &self.subscriber)
             .finish()
     }
+}
+
+/// The account a ListenBrainz token belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ListenBrainzAccount {
+    pub username: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
@@ -126,5 +136,25 @@ pub(crate) fn scrobble_request(item: &QueueItem) -> ScrobbleRequest {
         album_artist: track.album_artist.clone(),
         duration: track.duration,
         track_number: None,
+    }
+}
+
+pub(crate) fn listen(item: &QueueItem) -> Listen {
+    let track = &item.scrobble.track;
+    Listen {
+        artist: track.artist.clone(),
+        track: track.title.clone(),
+        release: track.album.clone(),
+        duration: track.duration,
+        listened_at: item.scrobble.started_at,
+    }
+}
+
+pub(crate) fn playing_now(track: &scrova_core::Track) -> PlayingNow {
+    PlayingNow {
+        artist: track.artist.clone(),
+        track: track.title.clone(),
+        release: track.album.clone(),
+        duration: track.duration,
     }
 }

@@ -1,6 +1,7 @@
 //! UniFFI surface for Swift (Apple) and Kotlin (Android).
 //!
-//! This layer wires the engine, the queue and the Last.fm client together and
+//! This layer wires the engine, the queue and the Last.fm and ListenBrainz
+//! clients together and
 //! owns synchronisation and object lifetimes. Scrobble rules, persistence and
 //! the wire protocol stay in their own crates, because Windows will need a
 //! separate C ABI layer and nothing here should be the only way to reach them.
@@ -25,15 +26,19 @@ use scrova_core::{
 use scrova_lastfm::{
     Credentials, LastfmClient, LastfmError, NowPlaying, RetryClass, ScrobbleOutcome,
 };
+use scrova_listenbrainz::{
+    ListenBrainzClient, ListenBrainzError, MAX_LISTENS_PER_REQUEST,
+    RetryClass as ListenBrainzRetryClass,
+};
 use scrova_storage::{
     HistoryCursor as StorageHistoryCursor, HistoryPage as StorageHistoryPage, LASTFM_DESTINATION,
-    LibraryScan, QueueId, QueueItem, Store,
+    LISTENBRAINZ_DESTINATION, LibraryScan, QueueId, QueueItem, Store,
 };
 
 pub use error::ScrovaError;
 pub use records::{
     AuthRequest, DeliveryStatus, FlushReport, HistoryCursor, HistoryPage, LastfmAccount,
-    RecoveryReport, ScrobbleRecord, ScrovaConfig,
+    ListenBrainzAccount, RecoveryReport, ScrobbleRecord, ScrovaConfig,
 };
 
 uniffi::setup_scaffolding!();
@@ -56,8 +61,11 @@ pub struct Scrova {
     engine: Mutex<ScrobbleEngine>,
     store: Store,
     lastfm: LastfmClient,
+    listenbrainz: ListenBrainzClient,
     // Owned by the native secure storage; Rust only keeps it in memory.
     session_key: Mutex<Option<String>>,
+    // Same ownership as the session key.
+    listenbrainz_token: Mutex<Option<String>>,
     // Two overlapping flushes would claim disjoint batches and could send them
     // out of chronological order.
     flush_lock: tokio::sync::Mutex<()>,
@@ -72,15 +80,47 @@ impl Scrova {
             Some(url) => LastfmClient::with_base_url(credentials, url),
             None => LastfmClient::new(credentials),
         };
-        Self::with_parts(Store::open(&config.database_path)?, lastfm)
+        let listenbrainz = match config.listenbrainz_base_url {
+            Some(url) => ListenBrainzClient::with_base_url(url),
+            None => ListenBrainzClient::new(),
+        };
+        Self::with_parts(Store::open(&config.database_path)?, lastfm, listenbrainz)
     }
 
     pub fn set_session_key(&self, session_key: Option<String>) {
         *lock(&self.session_key) = session_key;
     }
 
+    /// Whether a Last.fm session is set.
     pub fn is_signed_in(&self) -> bool {
         lock(&self.session_key).is_some()
+    }
+
+    /// Sets or clears the ListenBrainz user token. Plays observed from now on
+    /// are queued for ListenBrainz too; earlier ones are not backfilled.
+    pub fn set_listenbrainz_token(&self, token: Option<String>) {
+        let token = token
+            .map(|token| token.trim().to_owned())
+            .filter(|token| !token.is_empty());
+        *lock(&self.listenbrainz_token) = token;
+    }
+
+    pub fn is_listenbrainz_connected(&self) -> bool {
+        lock(&self.listenbrainz_token).is_some()
+    }
+
+    /// Checks a pasted token without storing it, so the UI can show whose
+    /// account it is before saving it to secure storage.
+    pub async fn validate_listenbrainz_token(
+        &self,
+        token: String,
+    ) -> Result<ListenBrainzAccount, ScrovaError> {
+        match self.listenbrainz.validate_token(&token).await {
+            Ok(Some(username)) => Ok(ListenBrainzAccount { username }),
+            Ok(None) => Err(ScrovaError::ListenBrainzTokenInvalid),
+            Err(ListenBrainzError::InvalidInput(_)) => Err(ScrovaError::ListenBrainzTokenInvalid),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// Feeds one observation to the engine. Scrobbles are persisted before this
@@ -94,7 +134,7 @@ impl Scrova {
             if let EngineOutput::Scrobble { scrobble } = output
                 && !self.already_scrobbled(scrobble)?
             {
-                self.store.enqueue(scrobble)?;
+                self.store.enqueue_for(scrobble, &self.destinations())?;
             }
         }
         Ok(outputs)
@@ -143,13 +183,14 @@ impl Scrova {
 
         let Some(baseline_at) = self.store.library_baseline(&source)? else {
             let states = items.iter().filter_map(library_state).collect::<Vec<_>>();
-            self.store.apply_library_scan(
+            self.store.apply_library_scan_for(
                 &source,
                 LibraryScan {
                     baseline: Some(now),
                     states: &states,
                     scrobbles: &[],
                 },
+                &self.destinations(),
             )?;
             return Ok(RecoveryReport {
                 baseline_created: true,
@@ -216,13 +257,14 @@ impl Scrova {
         recovered.retain(|scrobble| seen.insert(scrobble.session_id.clone()));
         recovered.truncate(config.max_scrobbles);
 
-        let result = self.store.apply_library_scan(
+        let result = self.store.apply_library_scan_for(
             &source,
             LibraryScan {
                 baseline: None,
                 states: &states,
                 scrobbles: &recovered,
             },
+            &self.destinations(),
         )?;
 
         Ok(RecoveryReport {
@@ -302,9 +344,12 @@ impl Scrova {
             accepted.push(scrobble);
         }
 
-        let result = self
-            .store
-            .apply_recent_played(&source, &plan.snapshot, &accepted)?;
+        let result = self.store.apply_recent_played_for(
+            &source,
+            &plan.snapshot,
+            &accepted,
+            &self.destinations(),
+        )?;
 
         Ok(RecoveryReport {
             baseline_created,
@@ -347,8 +392,120 @@ impl Scrova {
 
     /// Best effort: Last.fm asks clients not to retry failed Now Playing
     /// updates, so the caller should just log the error.
+    ///
+    /// Goes to every connected service. A Last.fm failure is reported in
+    /// preference to a ListenBrainz one, since it is the primary account.
     pub async fn update_now_playing(&self, track: Track) -> Result<(), ScrovaError> {
-        let session_key = self.require_session_key()?;
+        let session_key = lock(&self.session_key).clone();
+        let token = lock(&self.listenbrainz_token).clone();
+        if session_key.is_none() && token.is_none() {
+            return Err(ScrovaError::NotSignedIn);
+        }
+
+        let listenbrainz_result = match &token {
+            Some(token) => {
+                let result = self
+                    .listenbrainz
+                    .playing_now(token, &records::playing_now(&track))
+                    .await;
+                self.forget_token_if_invalid(result).map_err(Into::into)
+            }
+            None => Ok(()),
+        };
+        let lastfm_result = match session_key {
+            Some(session_key) => self.lastfm_now_playing(&session_key, track).await,
+            None => Ok(()),
+        };
+        lastfm_result.and(listenbrainz_result)
+    }
+
+    /// Sends every due scrobble to every connected service, oldest first.
+    ///
+    /// Each service drains its own deliveries, so one being down never holds
+    /// back the other. When both fail, the Last.fm error is the one returned.
+    pub async fn flush(&self) -> Result<FlushReport, ScrovaError> {
+        let _guard = self.flush_lock.lock().await;
+        let session_key = lock(&self.session_key).clone();
+        let token = lock(&self.listenbrainz_token).clone();
+        if session_key.is_none() && token.is_none() {
+            return Err(ScrovaError::NotSignedIn);
+        }
+
+        let mut report = FlushReport::default();
+        let lastfm_result = match &session_key {
+            Some(session_key) => self.flush_lastfm(session_key, &mut report).await,
+            None => Ok(()),
+        };
+        let listenbrainz_result = match &token {
+            Some(token) => self.flush_listenbrainz(token, &mut report).await,
+            None => Ok(()),
+        };
+        lastfm_result.and(listenbrainz_result)?;
+
+        report.remaining = self.pending_count()?;
+        Ok(report)
+    }
+
+    /// Scrobbles waiting for at least one connected service.
+    pub fn pending_count(&self) -> Result<u64, ScrovaError> {
+        Ok(self.store.pending_scrobble_count(&self.destinations())?)
+    }
+
+    /// Scrobbles a connected service rejected permanently (for example bad
+    /// metadata). They remain in the database until the user retries them.
+    pub fn failed_count(&self) -> Result<u64, ScrovaError> {
+        Ok(self.store.failed_scrobble_count(&self.destinations())?)
+    }
+
+    /// Returns permanently failed scrobbles to the send queue. Call `flush`
+    /// afterwards so they go out immediately.
+    pub fn retry_failed(&self) -> Result<u32, ScrovaError> {
+        let mut count = 0_usize;
+        for destination in self.destinations() {
+            count += self.store.retry_failed(destination)?;
+        }
+        Ok(u32::try_from(count).unwrap_or(u32::MAX))
+    }
+
+    pub fn recent_scrobbles(&self, limit: u32) -> Result<Vec<ScrobbleRecord>, ScrovaError> {
+        Ok(self
+            .store
+            .recent_preferring(limit as usize, &self.destinations())?
+            .into_iter()
+            .map(ScrobbleRecord::from)
+            .collect())
+    }
+
+    /// Returns one History page ordered by playback time, newest first.
+    ///
+    /// `before` is the opaque `next` value from the previous page. Passing it
+    /// back keeps paging stable even when several plays share a timestamp.
+    /// Each play shows the status of the first connected service, Last.fm
+    /// before ListenBrainz.
+    pub fn scrobble_history(
+        &self,
+        limit: u32,
+        before: Option<HistoryCursor>,
+    ) -> Result<HistoryPage, ScrovaError> {
+        let before = before.map(|cursor| StorageHistoryCursor {
+            started_at: cursor.started_at,
+            id: cursor.id,
+        });
+        let page: StorageHistoryPage =
+            self.store
+                .history_page_preferring(limit as usize, before, &self.destinations())?;
+        Ok(HistoryPage {
+            items: page.items.into_iter().map(ScrobbleRecord::from).collect(),
+            next: page.next.map(|cursor| HistoryCursor {
+                started_at: cursor.started_at,
+                id: cursor.id,
+            }),
+        })
+    }
+}
+
+impl Scrova {
+    async fn lastfm_now_playing(&self, session_key: &str, track: Track) -> Result<(), ScrovaError> {
         let now_playing = NowPlaying {
             artist: track.artist,
             track: track.title,
@@ -359,33 +516,33 @@ impl Scrova {
         };
         let result = self
             .lastfm
-            .update_now_playing(&session_key, &now_playing)
+            .update_now_playing(session_key, &now_playing)
             .await;
         self.forget_session_if_invalid(result).map_err(Into::into)
     }
 
-    /// Sends every due scrobble, oldest first, in batches of 50.
+    /// Drains the Last.fm queue in batches of 50.
     ///
     /// Stops at the first request-level failure and reschedules that batch, so
     /// a flaky connection does not burn through the whole queue's attempts.
-    pub async fn flush(&self) -> Result<FlushReport, ScrovaError> {
-        let _guard = self.flush_lock.lock().await;
-        let session_key = self.require_session_key()?;
-        let mut report = FlushReport::default();
-
+    async fn flush_lastfm(
+        &self,
+        session_key: &str,
+        report: &mut FlushReport,
+    ) -> Result<(), ScrovaError> {
         loop {
             let now = SystemTime::now();
             let batch = self
                 .store
                 .claim_batch(LASTFM_DESTINATION, now, BATCH_SIZE)?;
             if batch.is_empty() {
-                break;
+                return Ok(());
             }
             let requests: Vec<_> = batch.iter().map(records::scrobble_request).collect();
             let ids: Vec<QueueId> = batch.iter().map(|item| item.id).collect();
 
-            match self.lastfm.scrobble(&session_key, &requests).await {
-                Ok(outcomes) => self.record_outcomes(&batch, outcomes, &mut report)?,
+            match self.lastfm.scrobble(session_key, &requests).await {
+                Ok(outcomes) => self.record_outcomes(&batch, outcomes, report)?,
                 Err(error) => {
                     let message = error.to_string();
                     let retry_at = |floor: Duration| {
@@ -421,74 +578,151 @@ impl Scrova {
                             report.failed += ids.len() as u32;
                         }
                     }
-                    break;
+                    return Ok(());
                 }
             }
         }
-
-        report.remaining = self.store.pending_count(LASTFM_DESTINATION)?;
-        Ok(report)
     }
 
-    pub fn pending_count(&self) -> Result<u64, ScrovaError> {
-        Ok(self.store.pending_count(LASTFM_DESTINATION)?)
-    }
-
-    /// Scrobbles Last.fm rejected permanently (for example bad metadata).
-    /// They remain in the database until the user retries or clears them.
-    pub fn failed_count(&self) -> Result<u64, ScrovaError> {
-        Ok(self.store.failed_count(LASTFM_DESTINATION)?)
-    }
-
-    /// Returns permanently failed scrobbles to the send queue. Call `flush`
-    /// afterwards so they go out immediately.
-    pub fn retry_failed(&self) -> Result<u32, ScrovaError> {
-        let count = self.store.retry_failed(LASTFM_DESTINATION)?;
-        Ok(u32::try_from(count).unwrap_or(u32::MAX))
-    }
-
-    pub fn recent_scrobbles(&self, limit: u32) -> Result<Vec<ScrobbleRecord>, ScrovaError> {
-        Ok(self
-            .store
-            .recent(limit as usize)?
-            .into_iter()
-            .map(ScrobbleRecord::from)
-            .collect())
-    }
-
-    /// Returns one History page ordered by playback time, newest first.
-    ///
-    /// `before` is the opaque `next` value from the previous page. Passing it
-    /// back keeps paging stable even when several plays share a timestamp.
-    pub fn scrobble_history(
+    /// Drains the ListenBrainz queue. ListenBrainz accepts or rejects a whole
+    /// request, so a rejected batch is retried one listen at a time to find
+    /// the listen it objects to instead of failing its neighbours with it.
+    async fn flush_listenbrainz(
         &self,
-        limit: u32,
-        before: Option<HistoryCursor>,
-    ) -> Result<HistoryPage, ScrovaError> {
-        let before = before.map(|cursor| StorageHistoryCursor {
-            started_at: cursor.started_at,
-            id: cursor.id,
-        });
-        let page: StorageHistoryPage = self.store.history_page(limit as usize, before)?;
-        Ok(HistoryPage {
-            items: page.items.into_iter().map(ScrobbleRecord::from).collect(),
-            next: page.next.map(|cursor| HistoryCursor {
-                started_at: cursor.started_at,
-                id: cursor.id,
-            }),
-        })
+        token: &str,
+        report: &mut FlushReport,
+    ) -> Result<(), ScrovaError> {
+        loop {
+            let now = SystemTime::now();
+            let batch =
+                self.store
+                    .claim_batch(LISTENBRAINZ_DESTINATION, now, MAX_LISTENS_PER_REQUEST)?;
+            if batch.is_empty() {
+                return Ok(());
+            }
+            let listens: Vec<_> = batch.iter().map(records::listen).collect();
+            match self.listenbrainz.submit_listens(token, &listens).await {
+                Ok(()) => {
+                    let ids: Vec<QueueId> = batch.iter().map(|item| item.id).collect();
+                    self.store.mark_submitted(&ids)?;
+                    report.submitted += ids.len() as u32;
+                }
+                Err(error)
+                    if batch.len() > 1
+                        && error.retry_class() == ListenBrainzRetryClass::Permanent =>
+                {
+                    for (item, listen) in batch.iter().zip(&listens) {
+                        let result = self
+                            .listenbrainz
+                            .submit_listens(token, std::slice::from_ref(listen))
+                            .await;
+                        if !self.record_listenbrainz_result(&[item], result, now, report)? {
+                            return Ok(());
+                        }
+                    }
+                }
+                Err(error) => {
+                    let items: Vec<&QueueItem> = batch.iter().collect();
+                    self.record_listenbrainz_result(&items, Err(error), now, report)?;
+                    return Ok(());
+                }
+            }
+        }
+    }
+
+    /// Applies one ListenBrainz response to its deliveries. Returns whether
+    /// the flush can carry on; a request-level failure stops it, as for
+    /// Last.fm. An invalid token is forgotten and reported to the caller.
+    fn record_listenbrainz_result(
+        &self,
+        items: &[&QueueItem],
+        result: Result<(), ListenBrainzError>,
+        now: SystemTime,
+        report: &mut FlushReport,
+    ) -> Result<bool, ScrovaError> {
+        let ids: Vec<QueueId> = items.iter().map(|item| item.id).collect();
+        let error = match result {
+            Ok(()) => {
+                self.store.mark_submitted(&ids)?;
+                report.submitted += ids.len() as u32;
+                return Ok(true);
+            }
+            Err(error) => error,
+        };
+        let message = error.to_string();
+        let attempts = items.iter().map(|item| item.attempts).max().unwrap_or(0);
+        let retry_at = |floor: Duration| now + scrova_storage::backoff(attempts + 1).max(floor);
+        match error.retry_class() {
+            ListenBrainzRetryClass::Retry => {
+                self.store
+                    .mark_retry(&ids, retry_at(Duration::ZERO), &message)?;
+                report.retry_scheduled += ids.len() as u32;
+                Ok(false)
+            }
+            ListenBrainzRetryClass::RetryAfterBackoff => {
+                self.store
+                    .mark_retry(&ids, retry_at(RATE_LIMIT_BACKOFF), &message)?;
+                report.retry_scheduled += ids.len() as u32;
+                Ok(false)
+            }
+            ListenBrainzRetryClass::Reauthenticate => {
+                self.store.mark_retry(&ids, now, &message)?;
+                self.set_listenbrainz_token(None);
+                Err(ScrovaError::ListenBrainzTokenInvalid)
+            }
+            ListenBrainzRetryClass::Permanent => {
+                self.store.mark_failed(&ids, &message)?;
+                report.failed += ids.len() as u32;
+                Ok(true)
+            }
+        }
+    }
+
+    /// Services a new play is queued for: each connected one. With none
+    /// connected, plays still wait for Last.fm so the time before the first
+    /// sign-in is not lost.
+    fn destinations(&self) -> Vec<&'static str> {
+        let mut destinations = Vec::with_capacity(2);
+        if lock(&self.session_key).is_some() {
+            destinations.push(LASTFM_DESTINATION);
+        }
+        if lock(&self.listenbrainz_token).is_some() {
+            destinations.push(LISTENBRAINZ_DESTINATION);
+        }
+        if destinations.is_empty() {
+            destinations.push(LASTFM_DESTINATION);
+        }
+        destinations
+    }
+
+    fn forget_token_if_invalid<T>(
+        &self,
+        result: Result<T, ListenBrainzError>,
+    ) -> Result<T, ListenBrainzError> {
+        if let Err(error) = &result
+            && error.retry_class() == ListenBrainzRetryClass::Reauthenticate
+        {
+            self.set_listenbrainz_token(None);
+        }
+        result
     }
 }
 
 impl Scrova {
-    fn with_parts(store: Store, lastfm: LastfmClient) -> Result<Arc<Self>, ScrovaError> {
+    fn with_parts(
+        store: Store,
+        lastfm: LastfmClient,
+        listenbrainz: ListenBrainzClient,
+    ) -> Result<Arc<Self>, ScrovaError> {
         // A previous process may have died mid-request; see Store::recover_in_flight.
         store.recover_in_flight()?;
         Ok(Arc::new(Self {
             engine: Mutex::new(ScrobbleEngine::new(EngineConfig::default())),
             store,
             lastfm,
+            listenbrainz,
             session_key: Mutex::new(None),
+            listenbrainz_token: Mutex::new(None),
             flush_lock: tokio::sync::Mutex::new(()),
         }))
     }
@@ -521,12 +755,6 @@ impl Scrova {
             )?,
         };
         Ok(!starts.is_empty())
-    }
-
-    fn require_session_key(&self) -> Result<String, ScrovaError> {
-        lock(&self.session_key)
-            .clone()
-            .ok_or(ScrovaError::NotSignedIn)
     }
 
     fn forget_session_if_invalid<T>(

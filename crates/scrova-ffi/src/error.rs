@@ -1,4 +1,5 @@
 use scrova_lastfm::LastfmError;
+use scrova_listenbrainz::ListenBrainzError;
 use scrova_storage::StoreError;
 
 /// Errors as the native UI needs to tell them apart, not as the crates below
@@ -19,6 +20,12 @@ pub enum ScrovaError {
     /// Affects every user of this build; nothing the user can do about it.
     #[error("the Last.fm API key has been suspended")]
     ApiKeySuspended,
+    /// The ListenBrainz token was rejected; the user must paste a new one.
+    /// The app has already forgotten it.
+    #[error("ListenBrainz token is not valid")]
+    ListenBrainzTokenInvalid,
+    #[error("ListenBrainz error {status}: {detail}")]
+    ListenBrainz { status: u16, detail: String },
     #[error("network error: {detail}")]
     Network { detail: String },
     #[error("Last.fm error {code}: {detail}")]
@@ -50,6 +57,26 @@ impl From<LastfmError> for ScrovaError {
             other @ (LastfmError::Decode(_) | LastfmError::InvalidInput(_)) => Self::Internal {
                 detail: other.to_string(),
             },
+        }
+    }
+}
+
+impl From<ListenBrainzError> for ScrovaError {
+    fn from(error: ListenBrainzError) -> Self {
+        match error {
+            ListenBrainzError::Http { status: 401, .. } => Self::ListenBrainzTokenInvalid,
+            ListenBrainzError::Http { status, message } => Self::ListenBrainz {
+                status,
+                detail: message,
+            },
+            ListenBrainzError::Transport(error) => Self::Network {
+                detail: error.to_string(),
+            },
+            other @ (ListenBrainzError::Decode(_) | ListenBrainzError::InvalidInput(_)) => {
+                Self::Internal {
+                    detail: other.to_string(),
+                }
+            }
         }
     }
 }
