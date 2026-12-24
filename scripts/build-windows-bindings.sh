@@ -34,7 +34,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 bindgen_repo="https://github.com/NordSecurity/uniffi-bindgen-cs"
-bindgen_tag="v0.12.1+v0.32.2"
+# Shared with build-windows-bindings.ps1 so both pin the same generator.
+bindgen_tag="$(tr -d '[:space:]' < "$root/scripts/uniffi-bindgen-cs-version.txt")"
 tools_dir="$root/target/tools"
 bindgen="$tools_dir/bin/uniffi-bindgen-cs"
 stamp="$tools_dir/.uniffi-bindgen-cs-tag"
