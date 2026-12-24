@@ -44,7 +44,7 @@ internal sealed class AppServices : IDisposable
         catch (Exception ex)
         {
             AppLog.Error("core.start", ex);
-            SetupFailure = Localized.Format("StartFailed", ex.Message);
+            SetupFailure = Localized.Format("StartFailed", ScrovaService.DescribeError(ex));
         }
 
         // Feed GSMTC snapshots into the Rust core on the observer's serialized background

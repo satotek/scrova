@@ -298,7 +298,7 @@ public sealed partial class SettingsPage : Page
         catch (Exception ex)
         {
             AppLog.Error("startup.set", ex);
-            StartupNoticeBar.Message = Localized.Format("StartupFailed", ex.Message);
+            StartupNoticeBar.Message = Localized.Get("StartupFailed");
             StartupNoticeBar.IsOpen = true;
             RefreshStartupToggle();
         }

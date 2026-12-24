@@ -16,6 +16,7 @@ public static class CoreText
     internal const string ApprovalExpired = "CoreApprovalExpired";
     internal const string SessionInvalid = "CoreSessionInvalid";
     internal const string LastfmUnreachable = "CoreLastfmUnreachable";
+    internal const string ServerUnreachable = "CoreServerUnreachable";
     internal const string ApiKeySuspended = "CoreApiKeySuspended";
     internal const string LastfmError = "CoreLastfmError";
     internal const string NotConnected = "CoreNotConnected";
@@ -23,6 +24,8 @@ public static class CoreText
     internal const string ListenBrainzError = "CoreListenBrainzError";
     internal const string SettingsNotSaved = "CoreSettingsNotSaved";
     internal const string CredentialsNotRemoved = "CoreCredentialsNotRemoved";
+    internal const string StorageFailed = "CoreStorageFailed";
+    internal const string UnexpectedError = "CoreUnexpectedError";
     internal const string Scrobbled = "CoreScrobbled";
     internal const string ScrobblesIn = "CoreScrobblesIn";
     internal const string TooShort = "CoreTooShort";
@@ -36,6 +39,7 @@ public static class CoreText
         [ApprovalExpired] = "The Last.fm sign-in timed out. Try again.",
         [SessionInvalid] = "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.",
         [LastfmUnreachable] = "Last.fm is unreachable. Scrobbles stay queued.",
+        [ServerUnreachable] = "The server is unreachable. Scrobbles stay queued.",
         [ApiKeySuspended] = "Last.fm has suspended this build's API key.",
         [LastfmError] = "Last.fm error {0}: {1}",
         [NotConnected] = "Connect Last.fm or ListenBrainz to send scrobbles.",
@@ -43,6 +47,8 @@ public static class CoreText
         [ListenBrainzError] = "ListenBrainz error {0}: {1}",
         [SettingsNotSaved] = "The change could not be saved on this device.",
         [CredentialsNotRemoved] = "The saved sign-in could not be removed. Scrova may connect again the next time it starts.",
+        [StorageFailed] = "Scrova could not read or save its data on this device.",
+        [UnexpectedError] = "Something went wrong. The details are in Scrova's log.",
         [Scrobbled] = "Scrobbled",
         [ScrobblesIn] = "Scrobbles in {0}",
         [TooShort] = "Too short to scrobble",

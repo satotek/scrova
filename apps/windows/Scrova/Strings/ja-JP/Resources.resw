@@ -31,7 +31,7 @@
     <value>Scrovaを終了</value>
   </data>
   <data name="StartFailed" xml:space="preserve">
-    <value>Scrovaを起動できませんでした: {0}</value>
+    <value>Scrovaを起動できませんでした。{0}</value>
   </data>
   <data name="NothingPlaying" xml:space="preserve">
     <value>再生していません</value>
@@ -220,7 +220,7 @@
     <value>Scrovaはシステムトレイに最小化した状態で起動し、バックグラウンドでScrobbleを続けます。</value>
   </data>
   <data name="StartupFailed" xml:space="preserve">
-    <value>スタートアップの設定を更新できませんでした: {0}</value>
+    <value>スタートアップの設定を変更できませんでした。</value>
   </data>
   <data name="AboutCard.Header" xml:space="preserve">
     <value>Scrovaについて</value>
@@ -246,6 +246,9 @@
   <data name="CoreLastfmUnreachable" xml:space="preserve">
     <value>Last.fmに接続できません。Scrobbleは送信待ちのまま保持されます。</value>
   </data>
+  <data name="CoreServerUnreachable" xml:space="preserve">
+    <value>サーバーに接続できません。Scrobbleは送信待ちのまま保持されます。</value>
+  </data>
   <data name="CoreApiKeySuspended" xml:space="preserve">
     <value>このビルドのAPIキーはLast.fmによって停止されています。</value>
   </data>
@@ -266,6 +269,12 @@
   </data>
   <data name="CoreCredentialsNotRemoved" xml:space="preserve">
     <value>保存された認証情報を削除できませんでした。次回の起動時に再び接続されることがあります。</value>
+  </data>
+  <data name="CoreStorageFailed" xml:space="preserve">
+    <value>このデバイス上のScrovaのデータを読み書きできませんでした。</value>
+  </data>
+  <data name="CoreUnexpectedError" xml:space="preserve">
+    <value>問題が発生しました。詳細はScrovaのログに記録されています。</value>
   </data>
   <data name="CoreScrobbled" xml:space="preserve">
     <value>Scrobble済み</value>

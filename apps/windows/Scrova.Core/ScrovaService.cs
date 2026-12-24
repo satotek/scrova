@@ -405,7 +405,9 @@ public sealed class ScrovaService : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppLog.Error("lastfm.sign-in", ex);
-            await FailSignInAttemptAsync(attempt, DescribeError(ex)).ConfigureAwait(false);
+            // Sign-in talks to Last.fm alone, so here a network error can name it.
+            var notice = ex is ScrovaException.Network ? CoreText.Get(CoreText.LastfmUnreachable) : DescribeError(ex);
+            await FailSignInAttemptAsync(attempt, notice).ConfigureAwait(false);
         }
         finally
         {
@@ -860,10 +862,11 @@ public sealed class ScrovaService : IDisposable
         NotifyStateChanged();
     }
 
+    /// <summary>What to tell the user. Technical details belong in the log, not on the page.</summary>
     public static string DescribeError(Exception error) =>
         error switch
         {
-            ScrovaException.Network => CoreText.Get(CoreText.LastfmUnreachable),
+            ScrovaException.Network => CoreText.Get(CoreText.ServerUnreachable),
             ScrovaException.ApiKeySuspended => CoreText.Get(CoreText.ApiKeySuspended),
             ScrovaException.NotSignedIn => CoreText.Get(CoreText.NotConnected),
             ScrovaException.SessionInvalid => CoreText.Get(CoreText.SessionInvalid),
@@ -873,7 +876,8 @@ public sealed class ScrovaService : IDisposable
             ScrovaException.Lastfm lastfm =>
                 CoreText.Format(CoreText.LastfmError, lastfm.code, lastfm.detail),
             LastfmApprovalExpiredException expired => expired.Message,
-            _ => error.Message,
+            ScrovaException.Storage or IOException or UnauthorizedAccessException => CoreText.Get(CoreText.StorageFailed),
+            _ => CoreText.Get(CoreText.UnexpectedError),
         };
 
     // ---- Private helpers ----

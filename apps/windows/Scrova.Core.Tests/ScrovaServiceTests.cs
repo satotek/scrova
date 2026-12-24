@@ -586,6 +586,37 @@ public sealed class ScrovaServiceTests : IDisposable
     }
 
     [Fact]
+    public void DescribeErrorKeepsInternalDetailsOffThePage()
+    {
+        Assert.Equal(
+            "Scrova could not read or save its data on this device.",
+            ScrovaService.DescribeError(new ScrovaException.Storage("disk I/O error")));
+        Assert.Equal(
+            "Something went wrong. The details are in Scrova's log.",
+            ScrovaService.DescribeError(new ScrovaException.Internal("decode failed")));
+        Assert.Equal(
+            "Something went wrong. The details are in Scrova's log.",
+            ScrovaService.DescribeError(new InvalidOperationException("no path")));
+        Assert.DoesNotContain("Last.fm", ScrovaService.DescribeError(new ScrovaException.Network("offline")));
+    }
+
+    [Fact]
+    public async Task SignInWithoutANetworkNamesLastfm()
+    {
+        var fake = new FakeScrova();
+        fake.AuthorizationRequests.Enqueue(Task.FromException<AuthRequest>(new ScrovaException.Network("offline")));
+        using var service = new ScrovaService(
+            fake,
+            new InMemorySessionStore(),
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"));
+
+        await service.StartSignInAsync();
+
+        Assert.Equal("Last.fm is unreachable. Scrobbles stay queued.", service.AccountNotice);
+    }
+
+    [Fact]
     public void SecretsAreRedactedInToString()
     {
         var creds = new LastfmCredentials("api-key-val", "super-secret-val");

@@ -31,7 +31,7 @@
     <value>Quit Scrova</value>
   </data>
   <data name="StartFailed" xml:space="preserve">
-    <value>Scrova could not start: {0}</value>
+    <value>Scrova could not start. {0}</value>
   </data>
   <data name="NothingPlaying" xml:space="preserve">
     <value>Nothing playing</value>
@@ -220,7 +220,7 @@
     <value>Scrova starts minimized to the system tray and keeps scrobbling in the background.</value>
   </data>
   <data name="StartupFailed" xml:space="preserve">
-    <value>Could not update startup setting: {0}</value>
+    <value>The startup setting could not be changed.</value>
   </data>
   <data name="AboutCard.Header" xml:space="preserve">
     <value>About Scrova</value>
@@ -246,6 +246,9 @@
   <data name="CoreLastfmUnreachable" xml:space="preserve">
     <value>Last.fm is unreachable. Scrobbles stay queued.</value>
   </data>
+  <data name="CoreServerUnreachable" xml:space="preserve">
+    <value>The server is unreachable. Scrobbles stay queued.</value>
+  </data>
   <data name="CoreApiKeySuspended" xml:space="preserve">
     <value>Last.fm has suspended this build's API key.</value>
   </data>
@@ -266,6 +269,12 @@
   </data>
   <data name="CoreCredentialsNotRemoved" xml:space="preserve">
     <value>The saved sign-in could not be removed. Scrova may connect again the next time it starts.</value>
+  </data>
+  <data name="CoreStorageFailed" xml:space="preserve">
+    <value>Scrova could not read or save its data on this device.</value>
+  </data>
+  <data name="CoreUnexpectedError" xml:space="preserve">
+    <value>Something went wrong. The details are in Scrova's log.</value>
   </data>
   <data name="CoreScrobbled" xml:space="preserve">
     <value>Scrobbled</value>
