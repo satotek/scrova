@@ -13,6 +13,9 @@ public sealed partial class HistoryPage : Page
 {
     private const uint PageSize = 50;
 
+    /// <summary>How far from the end the next page is loaded, so scrolling rarely has to wait.</summary>
+    private const int PrefetchDistance = 10;
+
     private readonly ScrobbleRows _rows = [];
     private readonly DispatcherQueueTimer _ageTimer;
 
@@ -164,7 +167,7 @@ public sealed partial class HistoryPage : Page
 
         // The list only creates containers near the viewport, so reaching the last rows means
         // the user is about to scroll past what is loaded.
-        if (args.ItemIndex >= _rows.Count - 10 && _next is { } cursor && !_isLoading)
+        if (args.ItemIndex >= _rows.Count - PrefetchDistance && _next is { } cursor && !_isLoading)
         {
             _ = LoadNextPageAsync(cursor);
         }

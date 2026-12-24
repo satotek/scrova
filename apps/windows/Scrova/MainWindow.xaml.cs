@@ -10,6 +10,13 @@ namespace Scrova;
 /// <summary>The app's only window: a title bar, the section tabs and the selected page.</summary>
 public sealed partial class MainWindow : Window
 {
+    // Effective pixels: wide enough for the cover, tall enough for the whole now playing page.
+    private const int DefaultWidth = 400;
+    private const int DefaultHeight = 720;
+
+    /// <summary>Windows cuts tray tooltips off past 127 characters; stay below that.</summary>
+    private const int MaxToolTipLength = 120;
+
     private readonly AppServices _services;
     private readonly PageContext _pageContext;
     private int _shownTabIndex = -1;
@@ -18,7 +25,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        WindowSizing.Resize(this, 400, 720);
+        WindowSizing.Resize(this, DefaultWidth, DefaultHeight);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         TitleBarTheming.Attach(this);
@@ -101,9 +108,10 @@ public sealed partial class MainWindow : Window
         }
 
         var track = playback.Artist is null ? playback.Title : $"{playback.Artist} – {playback.Title}";
-        // Windows tray tooltips truncate past 127 characters; keep it compact.
         var tooltip = $"Scrova · {track}";
-        TrayIcon.ToolTipText = tooltip.Length <= 120 ? tooltip : tooltip[..119] + "…";
+        TrayIcon.ToolTipText = tooltip.Length <= MaxToolTipLength
+            ? tooltip
+            : tooltip[..(MaxToolTipLength - 1)] + "…";
     }
 
     // ---- Tabs ----

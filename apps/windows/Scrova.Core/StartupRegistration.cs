@@ -29,14 +29,14 @@ public static class StartupRegistration
     }
 
     [SupportedOSPlatform("windows")]
-    public static void SetEnabled(bool enabled, string? executablePath = null)
+    public static void SetEnabled(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true)
             ?? throw new InvalidOperationException($"Could not open HKCU\\{RunKeyPath}.");
 
         if (enabled)
         {
-            var exe = executablePath ?? Environment.ProcessPath;
+            var exe = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exe))
             {
                 throw new InvalidOperationException("Could not determine the Scrova executable path.");

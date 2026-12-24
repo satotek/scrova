@@ -35,7 +35,7 @@ internal sealed class AppServices : IDisposable
             Scrobbler = ScrovaService.CreateDefault(credentials, new DpapiSessionStore());
             Scrobbler.StateChanged += (_, _) => _dispatcher.TryEnqueue(() => ScrobblerChanged?.Invoke());
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppLog.Error("core.start", ex);
             SetupFailure = Localized.Format("StartFailed", ScrovaService.DescribeError(ex));
@@ -85,7 +85,7 @@ internal sealed class AppServices : IDisposable
         {
             await _observer.StartAsync();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // GSMTC unavailable (e.g. stripped-down Windows). Keep showing the empty state.
             AppLog.Error("gsmtc.start", ex);

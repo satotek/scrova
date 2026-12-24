@@ -65,7 +65,7 @@ public sealed record ScrobbleProgressReading(
         {
             statusText = CoreText.Format(CoreText.ScrobblesIn, FormatClock(rem));
         }
-        else if (progress.Track.Duration is { } dur && dur <= TimeSpan.FromSeconds(30))
+        else if (progress.Track.Duration is { } dur && dur <= ScrobbleTiming.MinimumTrackDuration)
         {
             statusText = CoreText.Get(CoreText.TooShort);
         }

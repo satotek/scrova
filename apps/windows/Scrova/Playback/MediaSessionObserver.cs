@@ -65,6 +65,8 @@ public sealed class MediaSessionObserver : IDisposable
     // Its artwork array is reused by every timeline tick, so those snapshots compare by reference.
     private MediaInfo _media;
 
+    private MediaSessionSnapshot _published = MediaSessionSnapshot.Empty;
+
     private readonly record struct MediaInfo(string? Title, string? Artist, string? Album, string? AlbumArtist, byte[]? Artwork);
 
     public MediaSessionObserver()
@@ -75,8 +77,6 @@ public sealed class MediaSessionObserver : IDisposable
 
     /// <summary>Raised (off the UI thread) when the snapshot changes.</summary>
     public event EventHandler<MediaSessionSnapshot>? SnapshotChanged;
-
-    public MediaSessionSnapshot Current { get; private set; } = MediaSessionSnapshot.Empty;
 
     /// <summary>Requests the session manager and starts following the current session.</summary>
     public async Task StartAsync()
@@ -166,7 +166,7 @@ public sealed class MediaSessionObserver : IDisposable
                 await RefreshAsync(dirty).ConfigureAwait(false);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Last line of defence: never let a refresh take the observer down.
             AppLog.Error("gsmtc.refresh", ex);
@@ -527,12 +527,12 @@ public sealed class MediaSessionObserver : IDisposable
     {
         UpdateTimelineTimer(snapshot.HasTrack && snapshot.State == PlaybackState.Playing);
 
-        if (_disposed || snapshot == Current)
+        if (_disposed || snapshot == _published)
         {
             return;
         }
 
-        Current = snapshot;
+        _published = snapshot;
         SnapshotChanged?.Invoke(this, snapshot);
     }
 

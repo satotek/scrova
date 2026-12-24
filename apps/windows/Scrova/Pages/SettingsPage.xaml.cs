@@ -291,7 +291,7 @@ public sealed partial class SettingsPage : Page
             StartupRegistration.SetEnabled(StartupToggle.IsOn);
             StartupNoticeBar.Show(null, InfoBarSeverity.Error);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppLog.Error("startup.set", ex);
             StartupNoticeBar.Show(Localized.Get("StartupFailed"), InfoBarSeverity.Error);
