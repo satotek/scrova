@@ -396,12 +396,15 @@ public sealed class MediaSessionObserver : IDisposable
             duration = null;
         }
 
+        var appId = TryGetAppId(session);
+        var (artist, album) = PlayerMetadata.Normalize(appId, media.Artist, media.Album);
+
         return new MediaSessionSnapshot(
             HasSession: true,
             media.Title,
-            media.Artist,
-            media.Album,
-            TryGetAppId(session),
+            artist,
+            album,
+            appId,
             state,
             position,
             duration,
