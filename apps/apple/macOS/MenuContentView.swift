@@ -140,7 +140,7 @@ struct MenuContentView: View {
             }
 
             if model.recentScrobbles.isEmpty {
-                Text("Tracks appear here once you’ve listened to half of them, or four minutes.")
+                Text("Tracks appear here once they’ve played long enough to scrobble.")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)

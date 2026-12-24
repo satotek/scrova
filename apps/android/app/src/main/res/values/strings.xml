@@ -61,7 +61,7 @@
     </plurals>
     <string name="history_failed_detail">Last.fm rejected these.</string>
     <string name="history_retry_description">Retry failed scrobbles</string>
-    <string name="history_empty">Tracks appear here once you\'ve listened to half of them, or four minutes.</string>
+    <string name="history_empty">Tracks appear here once they\'ve played long enough to scrobble.</string>
     <string name="history_load_error">Could not load history. Try again.</string>
     <string name="history_try_again">Try again</string>
 

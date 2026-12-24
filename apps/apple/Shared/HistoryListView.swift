@@ -179,7 +179,7 @@ struct HistoryListView: View {
         ContentUnavailableView {
             Label("No history yet", systemImage: "clock")
         } description: {
-            Text("Tracks appear here once you’ve listened to half of them, or four minutes.")
+            Text("Tracks appear here once they’ve played long enough to scrobble.")
             if let error = pager.error {
                 Text(error)
                     .font(.footnote)

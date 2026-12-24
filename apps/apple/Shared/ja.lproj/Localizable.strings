@@ -62,7 +62,7 @@
 "Today" = "今日";
 "Yesterday" = "昨日";
 "No history yet" = "まだ履歴はありません";
-"Tracks appear here once you’ve listened to half of them, or four minutes." = "曲の半分、または4分間聴くとここに表示されます。";
+"Tracks appear here once they’ve played long enough to scrobble." = "Scrobbleの条件を満たすまで再生すると、ここに表示されます。";
 "Open on Last.fm" = "Last.fmで開く";
 "Time estimated" = "推定時刻";
 "Waiting to send" = "送信待ち";

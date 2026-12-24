@@ -55,7 +55,7 @@
     </plurals>
     <string name="history_failed_detail">Last.fmに拒否されました。</string>
     <string name="history_retry_description">送信に失敗したScrobbleを再送信</string>
-    <string name="history_empty">曲の半分、または4分間聴くと、ここに表示されます。</string>
+    <string name="history_empty">Scrobbleの条件を満たすまで再生すると、ここに表示されます。</string>
     <string name="history_load_error">履歴を読み込めませんでした。もう一度お試しください。</string>
     <string name="history_try_again">再試行</string>
 
