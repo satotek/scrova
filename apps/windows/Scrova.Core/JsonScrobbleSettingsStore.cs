@@ -65,20 +65,10 @@ public sealed class JsonScrobbleSettingsStore : IScrobbleSettingsStore
 
         lock (_sync)
         {
-            var directory = Path.GetDirectoryName(_filePath);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
             var payload = JsonSerializer.SerializeToUtf8Bytes(
                 new StoredSettings(rules.Percent, rules.CapAtFourMinutes),
                 JsonOptions);
-
-            // Atomic replace prevents a half-written file if the process exits mid-save.
-            var tempPath = _filePath + ".tmp";
-            File.WriteAllBytes(tempPath, payload);
-            File.Move(tempPath, _filePath, overwrite: true);
+            AtomicFile.Write(_filePath, payload);
         }
     }
 

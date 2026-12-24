@@ -148,21 +148,8 @@ public sealed class DpapiSessionStore : ISessionStore
         return ProtectedData.Unprotect(encrypted, entropy, DataProtectionScope.CurrentUser);
     }
 
-    private static void WriteProtected(string filePath, byte[] entropy, byte[] plaintext)
-    {
-        var directory = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        var encrypted = ProtectedData.Protect(plaintext, entropy, DataProtectionScope.CurrentUser);
-
-        // Atomic replace prevents a half-written file if the process exits mid-save.
-        var tempPath = filePath + ".tmp";
-        File.WriteAllBytes(tempPath, encrypted);
-        File.Move(tempPath, filePath, overwrite: true);
-    }
+    private static void WriteProtected(string filePath, byte[] entropy, byte[] plaintext) =>
+        AtomicFile.Write(filePath, ProtectedData.Protect(plaintext, entropy, DataProtectionScope.CurrentUser));
 
     private static void DeleteIfExists(string filePath)
     {

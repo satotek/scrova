@@ -62,12 +62,7 @@ internal sealed class ArtworkCache
             }
 
             var jpeg = await EncodeThumbnailAsync(artwork).ConfigureAwait(false);
-            Directory.CreateDirectory(_directory);
-
-            // Rows may be reading the old file; a rename never shows them half of the new one.
-            var temporaryPath = path + ".tmp";
-            await File.WriteAllBytesAsync(temporaryPath, jpeg).ConfigureAwait(false);
-            File.Move(temporaryPath, path, overwrite: true);
+            AtomicFile.Write(path, jpeg);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
