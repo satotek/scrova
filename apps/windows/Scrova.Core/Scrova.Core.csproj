@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <!-- Official DPAPI package; builds cross-platform and encrypts with CurrentUser scope on Windows. -->
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
 
   <!-- The generated bindings are produced outside dotnet by scripts/build-windows-bindings.{sh,ps1}.
