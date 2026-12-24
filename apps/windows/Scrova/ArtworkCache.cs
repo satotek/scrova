@@ -94,10 +94,7 @@ internal sealed class ArtworkCache
 
     private static async Task<byte[]> EncodeThumbnailAsync(byte[] artwork)
     {
-        using var source = new InMemoryRandomAccessStream();
-        await source.WriteAsync(Windows.Security.Cryptography.CryptographicBuffer.CreateFromByteArray(artwork));
-        source.Seek(0);
-
+        using var source = await ImageStream.OpenAsync(artwork);
         var decoder = await BitmapDecoder.CreateAsync(source);
         var scale = Math.Min(1.0, (double)MaxPixelSize / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
         var transform = new BitmapTransform

@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Navigation;
 using Scrova.Core;
 using Scrova.Playback;
 using uniffi.scrova_core;
-using Windows.Storage.Streams;
 using Windows.UI;
 using static Scrova.XamlHelpers;
 
@@ -274,15 +273,7 @@ public sealed partial class NowPlayingPage : Page
         Color? tint = null;
         try
         {
-            using var stream = new InMemoryRandomAccessStream();
-            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
-            {
-                writer.WriteBytes(bytes);
-                await writer.StoreAsync();
-                writer.DetachStream();
-            }
-
-            stream.Seek(0);
+            using var stream = await ImageStream.OpenAsync(bytes);
 
             // Decoding at the largest size it is shown keeps large covers from holding full-size bitmaps.
             var decoded = new BitmapImage

@@ -1,7 +1,5 @@
 using Scrova.Core;
 using Windows.Graphics.Imaging;
-using Windows.Security.Cryptography;
-using Windows.Storage.Streams;
 using Windows.UI;
 
 namespace Scrova;
@@ -16,10 +14,7 @@ internal static class ArtworkTint
     {
         try
         {
-            using var source = new InMemoryRandomAccessStream();
-            await source.WriteAsync(CryptographicBuffer.CreateFromByteArray(artwork));
-            source.Seek(0);
-
+            using var source = await ImageStream.OpenAsync(artwork);
             var decoder = await BitmapDecoder.CreateAsync(source);
             var data = await decoder.GetPixelDataAsync(
                 BitmapPixelFormat.Rgba8,
