@@ -1,12 +1,6 @@
-namespace Scrova.Playback;
+using uniffi.scrova_core;
 
-/// <summary>Playback state reduced to what Scrova cares about.</summary>
-public enum PlaybackState
-{
-    Stopped,
-    Paused,
-    Playing,
-}
+namespace Scrova.Playback;
 
 /// <summary>
 /// Immutable view of the media session Windows currently considers "current"

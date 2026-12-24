@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Scrova.Core;
 using Scrova.Playback;
-using uniffi.scrova_ffi;
+using uniffi.scrova_core;
 using Windows.Storage.Streams;
 using Windows.UI;
 
@@ -93,7 +93,7 @@ public sealed partial class NowPlayingPage : Page
         var artist = playback.Artist ?? Localized.Get("UnknownArtist");
         TitleText.Text = playback.Title ?? "";
         DetailText.Text = playback.Album is null ? artist : $"{artist} — {playback.Album}";
-        SourceText.Text = _services.FriendlyAppName(playback.SourceAppId) ?? Localized.Get(playback.State switch
+        SourceText.Text = _services.AppNames.Resolve(playback.SourceAppId) ?? Localized.Get(playback.State switch
         {
             PlaybackState.Playing => "StatePlaying",
             PlaybackState.Paused => "StatePaused",

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Scrova.Core;
+using uniffi.scrova_core;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 

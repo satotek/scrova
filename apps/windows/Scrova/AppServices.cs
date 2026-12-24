@@ -2,9 +2,6 @@ using Microsoft.UI.Dispatching;
 using Scrova.Core;
 using Scrova.Playback;
 using uniffi.scrova_core;
-using Windows.ApplicationModel;
-using CorePlaybackState = uniffi.scrova_core.PlaybackState;
-using PlaybackState = Scrova.Playback.PlaybackState;
 
 namespace Scrova;
 
@@ -27,9 +24,6 @@ internal sealed class AppServices : IDisposable
     private readonly DispatcherQueue _dispatcher;
     private readonly MediaSessionObserver _observer = new();
     private readonly ArtworkCache _artwork = new();
-
-    // AppUserModelID → display name (null when there is nothing worth showing).
-    private readonly Dictionary<string, string?> _appNames = new(StringComparer.OrdinalIgnoreCase);
 
     public AppServices(DispatcherQueue dispatcher)
     {
@@ -71,6 +65,8 @@ internal sealed class AppServices : IDisposable
 
     public string? SetupFailure { get; }
 
+    public AppNameResolver AppNames { get; } = new();
+
     /// <summary>Path of the cover saved while the track played, or null.</summary>
     public string? FindArtwork(Track track) => _artwork.Find(track);
 
@@ -110,65 +106,8 @@ internal sealed class AppServices : IDisposable
             Album: snapshot.Album,
             AlbumArtist: snapshot.AlbumArtist,
             SourceAppId: snapshot.SourceAppId,
-            State: snapshot.State switch
-            {
-                PlaybackState.Playing => CorePlaybackState.Playing,
-                PlaybackState.Paused => CorePlaybackState.Paused,
-                _ => CorePlaybackState.Stopped,
-            },
+            State: snapshot.State,
             Position: snapshot.Position,
             Duration: snapshot.Duration,
             ObservedAt: DateTimeOffset.UtcNow);
-
-    /// <summary>
-    /// Human-readable name of the app that owns the session, or null when none can be
-    /// determined. Packaged apps resolve through their manifest ("Apple Music");
-    /// otherwise the AUMID is trimmed ("Spotify.exe" → "Spotify"). A bare entry-point
-    /// name such as "App" ("Vendor.Product_hash!App") says nothing, so it yields null.
-    /// </summary>
-    public string? FriendlyAppName(string? appId)
-    {
-        if (appId is null)
-        {
-            return null;
-        }
-
-        if (!_appNames.TryGetValue(appId, out var name))
-        {
-            name = ResolveAppName(appId);
-            _appNames[appId] = name;
-        }
-
-        return name;
-    }
-
-    private static string? ResolveAppName(string appId)
-    {
-        try
-        {
-            var displayName = AppInfo.GetFromAppUserModelId(appId)?.DisplayInfo?.DisplayName;
-            if (Meaningful(displayName) is { } resolved)
-            {
-                return resolved;
-            }
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // Not a packaged app (e.g. "Spotify.exe"), or the package is gone.
-        }
-
-        var name = appId[(appId.LastIndexOf('!') + 1)..];
-        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-        {
-            name = name[..^4];
-        }
-
-        return Meaningful(name);
-    }
-
-    private static string? Meaningful(string? name)
-    {
-        name = name?.Trim();
-        return string.IsNullOrEmpty(name) || name.Equals("App", StringComparison.OrdinalIgnoreCase) ? null : name;
-    }
 }
