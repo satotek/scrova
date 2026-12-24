@@ -45,6 +45,7 @@
             Margin="8,0"
             SelectionChanged="OnTabChanged">
             <SelectorBarItem x:Name="NowPlayingTab" x:Uid="TabNowPlaying" />
+            <SelectorBarItem x:Name="HistoryTab" x:Uid="TabHistory" />
             <SelectorBarItem x:Name="SettingsTab" x:Uid="TabSettings" />
         </SelectorBar>
 

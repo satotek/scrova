@@ -11,6 +11,7 @@ namespace Scrova;
 public enum AppSection
 {
     NowPlaying,
+    History,
     Settings,
 }
 

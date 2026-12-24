@@ -111,6 +111,7 @@ public sealed partial class MainWindow : Window
     private void Show(AppSection section) =>
         Tabs.SelectedItem = section switch
         {
+            AppSection.History => HistoryTab,
             AppSection.Settings => SettingsTab,
             _ => NowPlayingTab,
         };
@@ -122,7 +123,9 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var page = tab == SettingsTab ? typeof(SettingsPage) : typeof(NowPlayingPage);
+        var page = tab == HistoryTab ? typeof(HistoryPage)
+            : tab == SettingsTab ? typeof(SettingsPage)
+            : typeof(NowPlayingPage);
 
         // Slide towards the chosen tab, so the pages feel laid out in tab order.
         var index = sender.Items.IndexOf(tab);

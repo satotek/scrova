@@ -202,6 +202,13 @@ public sealed class ScrovaService : IDisposable
     }
 
     /// <summary>
+    /// One page of the local history, newest first. Pass the previous page's
+    /// <see cref="HistoryPage.Next"/> to continue. Reads the database, so call it off the UI thread.
+    /// </summary>
+    public HistoryPage ScrobbleHistory(uint limit, HistoryCursor? before = null) =>
+        _scrova.ScrobbleHistory(limit, before);
+
+    /// <summary>
     /// Saved on every change and applied to the core at once, so the in-progress
     /// meter moves to the new threshold immediately.
     /// </summary>
