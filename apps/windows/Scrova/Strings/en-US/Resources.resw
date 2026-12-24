@@ -84,8 +84,8 @@
   <data name="ShowsHistory" xml:space="preserve">
     <value>Shows your history</value>
   </data>
-  <data name="RecentEmpty.Text" xml:space="preserve">
-    <value>Tracks appear here once you've listened to half of them, or four minutes.</value>
+  <data name="HistoryEmptyDetail.Text" xml:space="preserve">
+    <value>Tracks appear here once they've played long enough to scrobble.</value>
   </data>
   <data name="StatusSent" xml:space="preserve">
     <value>Sent</value>

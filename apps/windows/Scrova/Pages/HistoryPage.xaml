@@ -75,7 +75,7 @@
                 HorizontalAlignment="Center"
                 Style="{StaticResource BodyStrongTextBlockStyle}" />
             <TextBlock
-                x:Uid="RecentEmpty"
+                x:Uid="HistoryEmptyDetail"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 HorizontalTextAlignment="Center"
                 Style="{StaticResource CaptionTextBlockStyle}" />

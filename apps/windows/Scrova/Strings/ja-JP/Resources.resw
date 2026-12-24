@@ -84,8 +84,8 @@
   <data name="ShowsHistory" xml:space="preserve">
     <value>履歴を表示します</value>
   </data>
-  <data name="RecentEmpty.Text" xml:space="preserve">
-    <value>曲の半分、または4分間聴くとここに表示されます。</value>
+  <data name="HistoryEmptyDetail.Text" xml:space="preserve">
+    <value>Scrobbleの条件を満たすまで再生すると、ここに表示されます。</value>
   </data>
   <data name="StatusSent" xml:space="preserve">
     <value>送信済み</value>
