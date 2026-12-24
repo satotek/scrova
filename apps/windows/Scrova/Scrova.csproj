@@ -10,6 +10,7 @@
     <RootNamespace>Scrova</RootNamespace>
     <AssemblyName>Scrova</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Scrova.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 
@@ -54,6 +55,11 @@
       <_Parameter1>Scrova.LastfmSharedSecret</_Parameter1>
       <_Parameter2>$(LastfmSharedSecret)</_Parameter2>
     </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- The tray and the window load the icon from disk at run time. -->
+  <ItemGroup>
+    <Content Include="Assets\Scrova.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Copy the Rust cdylib next to Scrova.exe so UniFFI's P/Invoke resolves "scrova_ffi". -->

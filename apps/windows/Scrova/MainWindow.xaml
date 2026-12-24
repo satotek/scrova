@@ -22,14 +22,6 @@
             ContextMenuMode="SecondWindow"
             NoLeftClickDelay="True"
             ToolTipText="Scrova">
-            <tb:TaskbarIcon.IconSource>
-                <tb:GeneratedIconSource
-                    Background="#FF202020"
-                    FontFamily="Segoe Fluent Icons"
-                    FontSize="20"
-                    Foreground="White"
-                    Text="&#xE8D6;" />
-            </tb:TaskbarIcon.IconSource>
             <tb:TaskbarIcon.ContextFlyout>
                 <MenuFlyout>
                     <MenuFlyoutItem Click="OnTrayOpenClick" Text="Open Scrova" />

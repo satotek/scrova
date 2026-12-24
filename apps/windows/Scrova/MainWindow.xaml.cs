@@ -45,7 +45,9 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         WindowSizing.Resize(this, 440, 760);
         TitleBarTheming.Attach(this);
+        AppIcon.Apply(this);
 
+        TrayIcon.Icon = AppIcon.LoadForTray();
         TrayIcon.LeftClickCommand = new DelegateCommand(ShowMainWindow);
         // Ensure the tray icon is created immediately even when launched --minimized.
         TrayIcon.ForceCreate(enablesEfficiencyMode: false);
