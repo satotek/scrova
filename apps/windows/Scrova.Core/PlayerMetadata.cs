@@ -6,12 +6,32 @@ namespace Scrova.Core;
 /// </summary>
 public static class PlayerMetadata
 {
-    // Apple Music for Windows leaves AlbumTitle empty and reports "Artist — Album" as the
-    // artist, which would otherwise create a bogus artist on Last.fm and ListenBrainz.
+    // Apple Music for Windows leaves AlbumTitle empty and reports "Artist — Album" as both the
+    // artist and the album artist, which would otherwise create a bogus artist on Last.fm and
+    // ListenBrainz.
     private const string AppleMusicAppIdPrefix = "AppleInc.AppleMusicWin";
     private const string AppleMusicSeparator = " \u2014 ";
 
-    public static (string? Artist, string? Album) Normalize(string? sourceAppId, string? artist, string? album)
+    public static (string? Artist, string? Album, string? AlbumArtist) Normalize(
+        string? sourceAppId, string? artist, string? album, string? albumArtist)
+    {
+        var (fixedArtist, fixedAlbum) = NormalizeArtist(sourceAppId, artist, album);
+        if (albumArtist is null || fixedArtist == artist)
+        {
+            return (fixedArtist, fixedAlbum, albumArtist);
+        }
+
+        // The album artist carries the same joined string; strip the album part from it too.
+        var suffix = AppleMusicSeparator + fixedAlbum?.Trim();
+        var fixedAlbumArtist = albumArtist == artist
+            ? fixedArtist
+            : albumArtist.EndsWith(suffix, StringComparison.Ordinal) && albumArtist.Length > suffix.Length
+                ? albumArtist[..^suffix.Length].Trim()
+                : albumArtist;
+        return (fixedArtist, fixedAlbum, fixedAlbumArtist);
+    }
+
+    private static (string? Artist, string? Album) NormalizeArtist(string? sourceAppId, string? artist, string? album)
     {
         if (artist is null || !IsAppleMusic(sourceAppId))
         {

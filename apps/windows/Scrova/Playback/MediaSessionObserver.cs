@@ -397,7 +397,7 @@ public sealed class MediaSessionObserver : IDisposable
         }
 
         var appId = TryGetAppId(session);
-        var (artist, album) = PlayerMetadata.Normalize(appId, media.Artist, media.Album);
+        var (artist, album, albumArtist) = PlayerMetadata.Normalize(appId, media.Artist, media.Album, media.AlbumArtist);
 
         return new MediaSessionSnapshot(
             HasSession: true,
@@ -409,7 +409,7 @@ public sealed class MediaSessionObserver : IDisposable
             position,
             duration,
             media.Title is null ? null : media.Artwork,
-            media.AlbumArtist);
+            albumArtist);
     }
 
     private static (TimeSpan? Position, TimeSpan? Duration) ReadTimeline(
