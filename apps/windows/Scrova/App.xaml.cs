@@ -10,6 +10,7 @@ public partial class App : Application
     public App()
     {
         AppLog.Start(ScrovaPaths.LogFilePath);
+        Localized.ApplyToCore();
         InitializeComponent();
         UnhandledException += (_, e) => AppLog.Error("app.unhandled", e.Exception);
     }

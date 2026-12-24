@@ -4,7 +4,7 @@ using uniffi.scrova_ffi;
 namespace Scrova.Core;
 
 public sealed class LastfmApprovalExpiredException()
-    : Exception("The Last.fm sign-in timed out. Try again.");
+    : Exception(CoreText.Get(CoreText.ApprovalExpired));
 
 /// <summary>
 /// Polls <c>auth.getSession</c> until the user approves the token in their browser.

@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="TabNowPlaying.Text" xml:space="preserve">
+    <value>Now playing</value>
+  </data>
+  <data name="TabHistory.Text" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="TabSettings.Text" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="TrayOpen.Text" xml:space="preserve">
+    <value>Open Scrova</value>
+  </data>
+  <data name="TraySettings.Text" xml:space="preserve">
+    <value>Settings…</value>
+  </data>
+  <data name="TrayQuit.Text" xml:space="preserve">
+    <value>Quit Scrova</value>
+  </data>
+  <data name="StartFailed" xml:space="preserve">
+    <value>Scrova could not start: {0}</value>
+  </data>
+  <data name="NothingPlaying" xml:space="preserve">
+    <value>Nothing playing</value>
+  </data>
+  <data name="NothingPlayingDetail" xml:space="preserve">
+    <value>Start playback in any app that supports media controls.</value>
+  </data>
+  <data name="UnknownArtist" xml:space="preserve">
+    <value>Unknown artist</value>
+  </data>
+  <data name="StatePlaying" xml:space="preserve">
+    <value>Playing</value>
+  </data>
+  <data name="StatePaused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="StateStopped" xml:space="preserve">
+    <value>Stopped</value>
+  </data>
+  <data name="PausedStatus" xml:space="preserve">
+    <value>Paused · {0}</value>
+  </data>
+  <data name="ScrobbleProgress" xml:space="preserve">
+    <value>Scrobble progress</value>
+  </data>
+  <data name="ApprovalTitle" xml:space="preserve">
+    <value>Approve Scrova on Last.fm</value>
+  </data>
+  <data name="ApprovalDetail" xml:space="preserve">
+    <value>Scrova signs in once you allow access in the browser.</value>
+  </data>
+  <data name="OpenSettings" xml:space="preserve">
+    <value>Open Settings</value>
+  </data>
+  <data name="FailedOne" xml:space="preserve">
+    <value>1 scrobble was not sent</value>
+  </data>
+  <data name="FailedMany" xml:space="preserve">
+    <value>{0} scrobbles were not sent</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="RecentHeader.Text" xml:space="preserve">
+    <value>Recent scrobbles</value>
+  </data>
+  <data name="RecentEmpty.Text" xml:space="preserve">
+    <value>Tracks appear here once you've listened to half of them, or four minutes.</value>
+  </data>
+  <data name="ShowAllText.Text" xml:space="preserve">
+    <value>Show all</value>
+  </data>
+  <data name="ShowAllHistory" xml:space="preserve">
+    <value>Show all history</value>
+  </data>
+  <data name="StatusSent" xml:space="preserve">
+    <value>Sent</value>
+  </data>
+  <data name="StatusWaiting" xml:space="preserve">
+    <value>Waiting to send</value>
+  </data>
+  <data name="StatusIgnored" xml:space="preserve">
+    <value>Ignored by Last.fm</value>
+  </data>
+  <data name="StatusNotSent" xml:space="preserve">
+    <value>Not sent</value>
+  </data>
+  <data name="TimeJustNow" xml:space="preserve">
+    <value>Just now</value>
+  </data>
+  <data name="TimeMinutesAgo" xml:space="preserve">
+    <value>{0}m ago</value>
+  </data>
+  <data name="TimeHoursAgo" xml:space="preserve">
+    <value>{0}h ago</value>
+  </data>
+  <data name="QueueEmpty" xml:space="preserve">
+    <value>Nothing waiting to send</value>
+  </data>
+  <data name="QueueWaiting" xml:space="preserve">
+    <value>{0} waiting to send</value>
+  </data>
+  <data name="QueueNotSent" xml:space="preserve">
+    <value>{0} not sent</value>
+  </data>
+  <data name="SendNow.Content" xml:space="preserve">
+    <value>Send now</value>
+  </data>
+  <data name="RetryFailed.Content" xml:space="preserve">
+    <value>Retry failed</value>
+  </data>
+  <data name="HistoryEmptyTitle.Text" xml:space="preserve">
+    <value>No history yet</value>
+  </data>
+  <data name="HistoryLoadFailed" xml:space="preserve">
+    <value>History could not be loaded. Please try again.</value>
+  </data>
+  <data name="SectionAccounts.Text" xml:space="preserve">
+    <value>Accounts</value>
+  </data>
+  <data name="SectionScrobbling.Text" xml:space="preserve">
+    <value>Scrobbling</value>
+  </data>
+  <data name="SectionGeneral.Text" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="LastfmSignedOutCard.Description" xml:space="preserve">
+    <value>Scrova sends your plays to your Last.fm profile.</value>
+  </data>
+  <data name="SignIn.Content" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="ReopenApproval.Content" xml:space="preserve">
+    <value>Open approval page again</value>
+  </data>
+  <data name="CancelSignIn.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="ProfileLink.Content" xml:space="preserve">
+    <value>Open Last.fm profile</value>
+  </data>
+  <data name="SignOut.Content" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="SignOutConfirm" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="SignOutTitle" xml:space="preserve">
+    <value>Sign out of Last.fm?</value>
+  </data>
+  <data name="SignOutBody" xml:space="preserve">
+    <value>Scrobbles that are waiting to send stay on this device.</value>
+  </data>
+  <data name="ListenBrainzNotConnected" xml:space="preserve">
+    <value>Not connected</value>
+  </data>
+  <data name="ListenBrainzConnectedAs" xml:space="preserve">
+    <value>Connected as {0}</value>
+  </data>
+  <data name="ListenBrainzAbout.Text" xml:space="preserve">
+    <value>Also send your plays to ListenBrainz, an open, non-profit listening history. Listens on ListenBrainz are public.</value>
+  </data>
+  <data name="ListenBrainzToken.Header" xml:space="preserve">
+    <value>User token</value>
+  </data>
+  <data name="ListenBrainzGetToken.Content" xml:space="preserve">
+    <value>Get your token</value>
+  </data>
+  <data name="ListenBrainzConnect.Content" xml:space="preserve">
+    <value>Connect</value>
+  </data>
+  <data name="ListenBrainzDisconnect.Content" xml:space="preserve">
+    <value>Disconnect</value>
+  </data>
+  <data name="ListenBrainzInvalidToken" xml:space="preserve">
+    <value>That token was not accepted.</value>
+  </data>
+  <data name="ListenBrainzUnreachable" xml:space="preserve">
+    <value>Could not reach ListenBrainz.</value>
+  </data>
+  <data name="ScrobbleAfterCard.Header" xml:space="preserve">
+    <value>Scrobble after</value>
+  </data>
+  <data name="ScrobbleAfterCard.Description" xml:space="preserve">
+    <value>Tracks of 30 seconds or less are never scrobbled.</value>
+  </data>
+  <data name="ScrobblePercentDefault" xml:space="preserve">
+    <value>{0}% (Last.fm default)</value>
+  </data>
+  <data name="ScrobblePercentOfTrack" xml:space="preserve">
+    <value>{0}% of the track</value>
+  </data>
+  <data name="ScrobbleCapCard.Header" xml:space="preserve">
+    <value>Or after 4 minutes</value>
+  </data>
+  <data name="StartupCard.Header" xml:space="preserve">
+    <value>Start at sign-in</value>
+  </data>
+  <data name="StartupCard.Description" xml:space="preserve">
+    <value>Scrova starts minimized to the system tray and keeps scrobbling in the background.</value>
+  </data>
+  <data name="StartupFailed" xml:space="preserve">
+    <value>Could not update startup setting: {0}</value>
+  </data>
+  <data name="AboutCard.Header" xml:space="preserve">
+    <value>About Scrova</value>
+  </data>
+  <data name="AboutVersion" xml:space="preserve">
+    <value>Version {0} · Core {1}</value>
+  </data>
+  <data name="CoreMissingCredentials" xml:space="preserve">
+    <value>This build has no Last.fm API key, so it cannot sign in.</value>
+  </data>
+  <data name="CoreNoApprovalPage" xml:space="preserve">
+    <value>Last.fm did not return an approval page.</value>
+  </data>
+  <data name="CoreBrowserUnavailable" xml:space="preserve">
+    <value>Could not open a browser. Open the approval page again once a browser is available.</value>
+  </data>
+  <data name="CoreApprovalExpired" xml:space="preserve">
+    <value>The Last.fm sign-in timed out. Try again.</value>
+  </data>
+  <data name="CoreSessionInvalid" xml:space="preserve">
+    <value>Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.</value>
+  </data>
+  <data name="CoreLastfmUnreachable" xml:space="preserve">
+    <value>Last.fm is unreachable. Scrobbles stay queued.</value>
+  </data>
+  <data name="CoreApiKeySuspended" xml:space="preserve">
+    <value>Last.fm has suspended this build's API key.</value>
+  </data>
+  <data name="CoreLastfmError" xml:space="preserve">
+    <value>Last.fm error {0}: {1}</value>
+  </data>
+  <data name="CoreNotConnected" xml:space="preserve">
+    <value>Connect Last.fm or ListenBrainz to send scrobbles.</value>
+  </data>
+  <data name="CoreListenBrainzTokenRejected" xml:space="preserve">
+    <value>ListenBrainz rejected your token. Paste a new one in Settings.</value>
+  </data>
+  <data name="CoreListenBrainzError" xml:space="preserve">
+    <value>ListenBrainz error {0}: {1}</value>
+  </data>
+  <data name="CoreScrobbled" xml:space="preserve">
+    <value>Scrobbled</value>
+  </data>
+  <data name="CoreScrobblesIn" xml:space="preserve">
+    <value>Scrobbles in {0}</value>
+  </data>
+  <data name="CoreTooShort" xml:space="preserve">
+    <value>Too short to scrobble</value>
+  </data>
+  <data name="CoreMissingDetails" xml:space="preserve">
+    <value>Can't scrobble without a title and artist</value>
+  </data>
+</root>

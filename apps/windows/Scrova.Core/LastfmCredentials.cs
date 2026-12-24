@@ -11,8 +11,7 @@ public sealed record LastfmCredentials(string ApiKey, string SharedSecret)
     public const string ApiKeyMetadataKey = "Scrova.LastfmApiKey";
     public const string SharedSecretMetadataKey = "Scrova.LastfmSharedSecret";
 
-    public const string MissingCredentialsNotice =
-        "This build has no Last.fm API key, so it cannot sign in.";
+    public static string MissingCredentialsNotice => CoreText.Get(CoreText.MissingCredentials);
 
     public static LastfmCredentials Empty { get; } = new("", "");
 

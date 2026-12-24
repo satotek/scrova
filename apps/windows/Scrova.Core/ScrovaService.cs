@@ -38,8 +38,6 @@ public sealed class ScrovaService : IDisposable
     public static readonly TimeSpan DefaultFlushInterval = TimeSpan.FromMinutes(5);
 
     private const uint DefaultRecentLimit = 20;
-    private const string ListenBrainzTokenRejectedNotice =
-        "ListenBrainz rejected your token. Paste a new one in Settings.";
 
     private readonly IScrova _scrova;
     private readonly bool _ownsScrova;
@@ -409,7 +407,7 @@ public sealed class ScrovaService : IDisposable
                 lock (_stateLock)
                 {
                     _account = new AccountState.SignedOut();
-                    _accountNotice = "Last.fm did not return an approval page.";
+                    _accountNotice = CoreText.Get(CoreText.NoApprovalPage);
                 }
                 NotifyStateChanged();
                 return;
@@ -429,7 +427,7 @@ public sealed class ScrovaService : IDisposable
             {
                 lock (_stateLock)
                 {
-                    _accountNotice = "Could not open a browser. Open the approval page again once a browser is available.";
+                    _accountNotice = CoreText.Get(CoreText.BrowserUnavailable);
                 }
                 NotifyStateChanged();
                 AppLog.Error("lastfm.open-approval", ex);
@@ -517,7 +515,7 @@ public sealed class ScrovaService : IDisposable
                 AppLog.Error("lastfm.open-approval", ex);
                 lock (_stateLock)
                 {
-                    _accountNotice = "Could not open a browser.";
+                    _accountNotice = CoreText.Get(CoreText.BrowserUnavailable);
                 }
                 NotifyStateChanged();
             }
@@ -658,7 +656,7 @@ public sealed class ScrovaService : IDisposable
             lock (_stateLock)
             {
                 _listenBrainzUsername = null;
-                if (string.Equals(_accountNotice, ListenBrainzTokenRejectedNotice, StringComparison.Ordinal))
+                if (string.Equals(_accountNotice, CoreText.Get(CoreText.ListenBrainzTokenRejected), StringComparison.Ordinal))
                 {
                     _accountNotice = null;
                 }
@@ -803,13 +801,15 @@ public sealed class ScrovaService : IDisposable
     public static string DescribeError(Exception error) =>
         error switch
         {
-            ScrovaException.Network => "Last.fm is unreachable. Scrobbles stay queued.",
-            ScrovaException.ApiKeySuspended => "Last.fm has suspended this build's API key.",
-            ScrovaException.NotSignedIn => "Connect Last.fm or ListenBrainz to send scrobbles.",
-            ScrovaException.SessionInvalid => "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.",
-            ScrovaException.ListenBrainzTokenInvalid => ListenBrainzTokenRejectedNotice,
-            ScrovaException.ListenBrainz listenBrainz => $"ListenBrainz error {listenBrainz.status}: {listenBrainz.detail}",
-            ScrovaException.Lastfm lastfm => $"Last.fm error {lastfm.code}: {lastfm.detail}",
+            ScrovaException.Network => CoreText.Get(CoreText.LastfmUnreachable),
+            ScrovaException.ApiKeySuspended => CoreText.Get(CoreText.ApiKeySuspended),
+            ScrovaException.NotSignedIn => CoreText.Get(CoreText.NotConnected),
+            ScrovaException.SessionInvalid => CoreText.Get(CoreText.SessionInvalid),
+            ScrovaException.ListenBrainzTokenInvalid => CoreText.Get(CoreText.ListenBrainzTokenRejected),
+            ScrovaException.ListenBrainz listenBrainz =>
+                CoreText.Format(CoreText.ListenBrainzError, listenBrainz.status, listenBrainz.detail),
+            ScrovaException.Lastfm lastfm =>
+                CoreText.Format(CoreText.LastfmError, lastfm.code, lastfm.detail),
             LastfmApprovalExpiredException expired => expired.Message,
             _ => error.Message,
         };
@@ -864,7 +864,7 @@ public sealed class ScrovaService : IDisposable
             lock (_stateLock)
             {
                 _account = new AccountState.SignedOut();
-                _accountNotice = "Last.fm signed Scrova out. Sign in again; queued scrobbles are kept.";
+                _accountNotice = CoreText.Get(CoreText.SessionInvalid);
             }
         }
         finally
@@ -890,7 +890,7 @@ public sealed class ScrovaService : IDisposable
             lock (_stateLock)
             {
                 _listenBrainzUsername = null;
-                _accountNotice = ListenBrainzTokenRejectedNotice;
+                _accountNotice = CoreText.Get(CoreText.ListenBrainzTokenRejected);
             }
         }
         finally

@@ -11,6 +11,9 @@
     <AssemblyName>Scrova</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Scrova.ico</ApplicationIcon>
+    <!-- Matches the workspace version in Cargo.toml; shown in Settings. -->
+    <Version>0.1.0</Version>
+    <DefaultLanguage>en-US</DefaultLanguage>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 

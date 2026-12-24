@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="TabNowPlaying.Text" xml:space="preserve">
+    <value>再生中</value>
+  </data>
+  <data name="TabHistory.Text" xml:space="preserve">
+    <value>履歴</value>
+  </data>
+  <data name="TabSettings.Text" xml:space="preserve">
+    <value>設定</value>
+  </data>
+  <data name="TrayOpen.Text" xml:space="preserve">
+    <value>Scrovaを開く</value>
+  </data>
+  <data name="TraySettings.Text" xml:space="preserve">
+    <value>設定…</value>
+  </data>
+  <data name="TrayQuit.Text" xml:space="preserve">
+    <value>Scrovaを終了</value>
+  </data>
+  <data name="StartFailed" xml:space="preserve">
+    <value>Scrovaを起動できませんでした: {0}</value>
+  </data>
+  <data name="NothingPlaying" xml:space="preserve">
+    <value>再生していません</value>
+  </data>
+  <data name="NothingPlayingDetail" xml:space="preserve">
+    <value>音楽アプリで曲を再生すると、ここに表示されます。</value>
+  </data>
+  <data name="UnknownArtist" xml:space="preserve">
+    <value>不明なアーティスト</value>
+  </data>
+  <data name="StatePlaying" xml:space="preserve">
+    <value>再生中</value>
+  </data>
+  <data name="StatePaused" xml:space="preserve">
+    <value>一時停止中</value>
+  </data>
+  <data name="StateStopped" xml:space="preserve">
+    <value>停止中</value>
+  </data>
+  <data name="PausedStatus" xml:space="preserve">
+    <value>一時停止中 · {0}</value>
+  </data>
+  <data name="ScrobbleProgress" xml:space="preserve">
+    <value>Scrobbleの進行状況</value>
+  </data>
+  <data name="ApprovalTitle" xml:space="preserve">
+    <value>Last.fmでScrovaを承認してください</value>
+  </data>
+  <data name="ApprovalDetail" xml:space="preserve">
+    <value>ブラウザでアクセスを許可すると、Scrovaがサインインします。</value>
+  </data>
+  <data name="OpenSettings" xml:space="preserve">
+    <value>設定を開く</value>
+  </data>
+  <data name="FailedOne" xml:space="preserve">
+    <value>1件のScrobbleを送信できませんでした</value>
+  </data>
+  <data name="FailedMany" xml:space="preserve">
+    <value>{0}件のScrobbleを送信できませんでした</value>
+  </data>
+  <data name="Retry" xml:space="preserve">
+    <value>再試行</value>
+  </data>
+  <data name="RecentHeader.Text" xml:space="preserve">
+    <value>最近のScrobble</value>
+  </data>
+  <data name="RecentEmpty.Text" xml:space="preserve">
+    <value>曲の半分、または4分間聴くとここに表示されます。</value>
+  </data>
+  <data name="ShowAllText.Text" xml:space="preserve">
+    <value>すべて表示</value>
+  </data>
+  <data name="ShowAllHistory" xml:space="preserve">
+    <value>すべての履歴を表示</value>
+  </data>
+  <data name="StatusSent" xml:space="preserve">
+    <value>送信済み</value>
+  </data>
+  <data name="StatusWaiting" xml:space="preserve">
+    <value>送信待ち</value>
+  </data>
+  <data name="StatusIgnored" xml:space="preserve">
+    <value>Last.fmで無視</value>
+  </data>
+  <data name="StatusNotSent" xml:space="preserve">
+    <value>未送信</value>
+  </data>
+  <data name="TimeJustNow" xml:space="preserve">
+    <value>たった今</value>
+  </data>
+  <data name="TimeMinutesAgo" xml:space="preserve">
+    <value>{0}分前</value>
+  </data>
+  <data name="TimeHoursAgo" xml:space="preserve">
+    <value>{0}時間前</value>
+  </data>
+  <data name="QueueEmpty" xml:space="preserve">
+    <value>送信待ちのScrobbleはありません</value>
+  </data>
+  <data name="QueueWaiting" xml:space="preserve">
+    <value>送信待ち {0}件</value>
+  </data>
+  <data name="QueueNotSent" xml:space="preserve">
+    <value>未送信 {0}件</value>
+  </data>
+  <data name="SendNow.Content" xml:space="preserve">
+    <value>今すぐ送信</value>
+  </data>
+  <data name="RetryFailed.Content" xml:space="preserve">
+    <value>送信できなかった分を再試行</value>
+  </data>
+  <data name="HistoryEmptyTitle.Text" xml:space="preserve">
+    <value>まだ履歴はありません</value>
+  </data>
+  <data name="HistoryLoadFailed" xml:space="preserve">
+    <value>履歴を読み込めませんでした。もう一度お試しください。</value>
+  </data>
+  <data name="SectionAccounts.Text" xml:space="preserve">
+    <value>アカウント</value>
+  </data>
+  <data name="SectionScrobbling.Text" xml:space="preserve">
+    <value>Scrobble</value>
+  </data>
+  <data name="SectionGeneral.Text" xml:space="preserve">
+    <value>一般</value>
+  </data>
+  <data name="LastfmSignedOutCard.Description" xml:space="preserve">
+    <value>Scrovaは再生した曲をLast.fmのプロフィールに送信します。</value>
+  </data>
+  <data name="SignIn.Content" xml:space="preserve">
+    <value>サインイン</value>
+  </data>
+  <data name="ReopenApproval.Content" xml:space="preserve">
+    <value>承認ページをもう一度開く</value>
+  </data>
+  <data name="CancelSignIn.Content" xml:space="preserve">
+    <value>キャンセル</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>キャンセル</value>
+  </data>
+  <data name="ProfileLink.Content" xml:space="preserve">
+    <value>Last.fmのプロフィールを開く</value>
+  </data>
+  <data name="SignOut.Content" xml:space="preserve">
+    <value>サインアウト</value>
+  </data>
+  <data name="SignOutConfirm" xml:space="preserve">
+    <value>サインアウト</value>
+  </data>
+  <data name="SignOutTitle" xml:space="preserve">
+    <value>Last.fmからサインアウトしますか？</value>
+  </data>
+  <data name="SignOutBody" xml:space="preserve">
+    <value>送信待ちのScrobbleはこのデバイスに残ります。</value>
+  </data>
+  <data name="ListenBrainzNotConnected" xml:space="preserve">
+    <value>未接続</value>
+  </data>
+  <data name="ListenBrainzConnectedAs" xml:space="preserve">
+    <value>{0}として接続中</value>
+  </data>
+  <data name="ListenBrainzAbout.Text" xml:space="preserve">
+    <value>再生した曲をListenBrainzにも送信します。ListenBrainzはオープンで非営利の再生履歴サービスです。ListenBrainzの再生記録は公開されます。</value>
+  </data>
+  <data name="ListenBrainzToken.Header" xml:space="preserve">
+    <value>ユーザートークン</value>
+  </data>
+  <data name="ListenBrainzGetToken.Content" xml:space="preserve">
+    <value>トークンを取得</value>
+  </data>
+  <data name="ListenBrainzConnect.Content" xml:space="preserve">
+    <value>接続</value>
+  </data>
+  <data name="ListenBrainzDisconnect.Content" xml:space="preserve">
+    <value>接続を解除</value>
+  </data>
+  <data name="ListenBrainzInvalidToken" xml:space="preserve">
+    <value>このトークンは受け付けられませんでした。</value>
+  </data>
+  <data name="ListenBrainzUnreachable" xml:space="preserve">
+    <value>ListenBrainzに接続できませんでした。</value>
+  </data>
+  <data name="ScrobbleAfterCard.Header" xml:space="preserve">
+    <value>Scrobbleする再生量</value>
+  </data>
+  <data name="ScrobbleAfterCard.Description" xml:space="preserve">
+    <value>30秒以下の曲はScrobbleされません。</value>
+  </data>
+  <data name="ScrobblePercentDefault" xml:space="preserve">
+    <value>{0}%（Last.fm標準）</value>
+  </data>
+  <data name="ScrobblePercentOfTrack" xml:space="preserve">
+    <value>曲の{0}%</value>
+  </data>
+  <data name="ScrobbleCapCard.Header" xml:space="preserve">
+    <value>4分再生したらScrobble</value>
+  </data>
+  <data name="StartupCard.Header" xml:space="preserve">
+    <value>サインイン時に起動</value>
+  </data>
+  <data name="StartupCard.Description" xml:space="preserve">
+    <value>Scrovaはシステムトレイに最小化した状態で起動し、バックグラウンドでScrobbleを続けます。</value>
+  </data>
+  <data name="StartupFailed" xml:space="preserve">
+    <value>スタートアップの設定を更新できませんでした: {0}</value>
+  </data>
+  <data name="AboutCard.Header" xml:space="preserve">
+    <value>Scrovaについて</value>
+  </data>
+  <data name="AboutVersion" xml:space="preserve">
+    <value>バージョン {0} · コア {1}</value>
+  </data>
+  <data name="CoreMissingCredentials" xml:space="preserve">
+    <value>このビルドにはLast.fmのAPIキーがないため、サインインできません。</value>
+  </data>
+  <data name="CoreNoApprovalPage" xml:space="preserve">
+    <value>Last.fmから承認ページが返されませんでした。</value>
+  </data>
+  <data name="CoreBrowserUnavailable" xml:space="preserve">
+    <value>ブラウザを開けませんでした。ブラウザを使えるようにしてから、承認ページをもう一度開いてください。</value>
+  </data>
+  <data name="CoreApprovalExpired" xml:space="preserve">
+    <value>Last.fmへのサインインがタイムアウトしました。もう一度お試しください。</value>
+  </data>
+  <data name="CoreSessionInvalid" xml:space="preserve">
+    <value>Last.fmによってScrovaがサインアウトされました。もう一度サインインしてください。送信待ちのScrobbleは保持されています。</value>
+  </data>
+  <data name="CoreLastfmUnreachable" xml:space="preserve">
+    <value>Last.fmに接続できません。Scrobbleは送信待ちのまま保持されます。</value>
+  </data>
+  <data name="CoreApiKeySuspended" xml:space="preserve">
+    <value>このビルドのAPIキーはLast.fmによって停止されています。</value>
+  </data>
+  <data name="CoreLastfmError" xml:space="preserve">
+    <value>Last.fmエラー {0}: {1}</value>
+  </data>
+  <data name="CoreNotConnected" xml:space="preserve">
+    <value>Scrobbleを送信するには、Last.fmかListenBrainzに接続してください。</value>
+  </data>
+  <data name="CoreListenBrainzTokenRejected" xml:space="preserve">
+    <value>ListenBrainzがトークンを拒否しました。設定で新しいトークンを貼り付けてください。</value>
+  </data>
+  <data name="CoreListenBrainzError" xml:space="preserve">
+    <value>ListenBrainzのエラー {0}: {1}</value>
+  </data>
+  <data name="CoreScrobbled" xml:space="preserve">
+    <value>Scrobble済み</value>
+  </data>
+  <data name="CoreScrobblesIn" xml:space="preserve">
+    <value>あと{0}でScrobble</value>
+  </data>
+  <data name="CoreTooShort" xml:space="preserve">
+    <value>短すぎるためScrobbleできません</value>
+  </data>
+  <data name="CoreMissingDetails" xml:space="preserve">
+    <value>タイトルとアーティストがないためScrobbleできません</value>
+  </data>
+</root>

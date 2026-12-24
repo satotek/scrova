@@ -41,19 +41,19 @@ public sealed record ScrobbleProgressReading(
         string statusText;
         if (progress.Scrobbled)
         {
-            statusText = "Scrobbled";
+            statusText = CoreText.Get(CoreText.Scrobbled);
         }
         else if (remaining is { } rem)
         {
-            statusText = $"Scrobbles in {FormatClock(rem)}";
+            statusText = CoreText.Format(CoreText.ScrobblesIn, FormatClock(rem));
         }
         else if (progress.Track.Duration is { } dur && dur <= TimeSpan.FromSeconds(30))
         {
-            statusText = "Too short to scrobble";
+            statusText = CoreText.Get(CoreText.TooShort);
         }
         else
         {
-            statusText = "Can't scrobble without a title and artist";
+            statusText = CoreText.Get(CoreText.MissingDetails);
         }
 
         return new ScrobbleProgressReading(
