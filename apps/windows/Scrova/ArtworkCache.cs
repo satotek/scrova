@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Scrova.Core;
 using Scrova.Playback;
 using uniffi.scrova_core;
@@ -16,10 +17,22 @@ internal sealed class ArtworkCache
     /// <summary>The largest history thumbnail (40 epx) at 300% scale.</summary>
     private const uint MaxPixelSize = 120;
 
+    /// <summary>A few megabytes; enough for the albums of several months of history.</summary>
+    private const int MaxFiles = 500;
+
     private readonly string _directory = ScrovaPaths.ArtworkDirectory;
-    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    // Drained by one reader, so a cover never overwrites the one that replaced it.
+    private readonly Channel<PendingCover> _pending =
+        Channel.CreateUnbounded<PendingCover>(new UnboundedChannelOptions { SingleReader = true });
     private string? _lastFileName;
     private byte[]? _lastArtwork;
+
+    private readonly record struct PendingCover(string Path, byte[] Artwork, bool Overwrite);
+
+    public ArtworkCache()
+    {
+        _ = Task.Run(WritePendingAsync);
+    }
 
     /// <summary>Path of the cached cover, or null when this track was never seen with one.</summary>
     public string? Find(Track track)
@@ -48,30 +61,35 @@ internal sealed class ArtworkCache
 
         // Some players publish the new title before the new cover. A cover that changes while
         // the key stays the same is that correction, so it replaces the one just saved.
-        _ = Task.Run(() => WriteAsync(Path.Combine(_directory, fileName), artwork, overwrite: sameTrack));
+        _pending.Writer.TryWrite(new PendingCover(Path.Combine(_directory, fileName), artwork, Overwrite: sameTrack));
     }
 
-    private async Task WriteAsync(string path, byte[] artwork, bool overwrite)
+    private async Task WritePendingAsync()
     {
-        await _writeGate.WaitAsync().ConfigureAwait(false);
-        try
+        await foreach (var cover in _pending.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            if (!overwrite && File.Exists(path))
+            try
             {
-                return;
+                await WriteAsync(cover).ConfigureAwait(false);
             }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                AppLog.Error("artwork.store", ex);
+            }
+        }
+    }
 
-            var jpeg = await EncodeThumbnailAsync(artwork).ConfigureAwait(false);
-            AtomicFile.Write(path, jpeg);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+    private async Task WriteAsync(PendingCover cover)
+    {
+        if (!cover.Overwrite && File.Exists(cover.Path))
         {
-            AppLog.Error("artwork.store", ex);
+            // Trimming goes by write time, so this keeps albums that are still being played.
+            File.SetLastWriteTimeUtc(cover.Path, DateTime.UtcNow);
+            return;
         }
-        finally
-        {
-            _writeGate.Release();
-        }
+
+        AtomicFile.Write(cover.Path, await EncodeThumbnailAsync(cover.Artwork).ConfigureAwait(false));
+        CacheFolder.Trim(_directory, "*.jpg", MaxFiles);
     }
 
     private static async Task<byte[]> EncodeThumbnailAsync(byte[] artwork)

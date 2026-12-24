@@ -81,7 +81,7 @@ XAML は `x:Uid`、コードは `Localized` から参照する。日本語は ma
 | `scrova.sqlite` | 履歴と送信キュー |
 | `lastfm-session.bin` / `listenbrainz-session.bin` | DPAPI で暗号化した認証情報 |
 | `settings.json` | Scrobble のタイミング |
-| `Artwork\*.jpg` | 履歴用の縮小アートワーク（長辺 120 px）。消しても古い行が音符アイコンになるだけ |
+| `Artwork\*.jpg` | 履歴用の縮小アートワーク（長辺 120 px）。最近使った 500 件だけ残す。消しても古い行が音符アイコンになるだけ |
 | `logs\scrova.log` | 例外の種類とメッセージ。1 MB で `scrova.log.1` に回し、古い 1 世代だけ残す |
 
 ログには URL のクエリ、トークン、セッションキー、`Authorization` の値を書かない（`LogRedaction` が書き込み前に取り除く）。
