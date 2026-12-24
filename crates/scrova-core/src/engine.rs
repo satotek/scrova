@@ -155,10 +155,15 @@ impl ScrobbleEngine {
                 .as_ref()
                 .is_some_and(|t| t.same_track_as(&session.track));
 
+            // Listening time only grows while playing, and the threshold is
+            // checked right after each such interval. A paused session may
+            // still sit past the threshold without having played: one joined
+            // while paused is credited its playhead, and must not scrobble
+            // when it stops or another track takes over.
             if session.state == PlaybackState::Playing {
                 session.played += self.credit(&session, &event, same_track);
+                self.scrobble_if_due(&mut session, &event.source, &mut outputs);
             }
-            self.scrobble_if_due(&mut session, &event.source, &mut outputs);
 
             if event.state == PlaybackState::Stopped {
                 session.state = PlaybackState::Paused;

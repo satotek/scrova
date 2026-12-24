@@ -563,6 +563,45 @@ fn reopening_on_a_paused_track_does_not_scrobble_again() {
 }
 
 #[test]
+fn a_track_found_paused_past_the_threshold_is_not_scrobbled_when_it_stops() {
+    // Scrova starts while another player sits paused past the threshold; that
+    // player then stops or another track takes over without it playing again.
+    let mut engine = ScrobbleEngine::default();
+    let t = track("a", Some(208));
+    let other = track("b", Some(200));
+    let out = run(
+        &mut engine,
+        [ev(&t, PlaybackState::Paused, 183, 0), stopped(10)],
+    );
+    assert!(scrobbles(&out).is_empty(), "{out:?}");
+
+    let mut engine = ScrobbleEngine::default();
+    let out = run(
+        &mut engine,
+        [
+            ev(&t, PlaybackState::Paused, 183, 0),
+            ev(&other, PlaybackState::Playing, 0, 10),
+        ],
+    );
+    assert!(scrobbles(&out).is_empty(), "{out:?}");
+}
+
+#[test]
+fn a_track_found_paused_past_the_threshold_scrobbles_once_it_plays() {
+    let mut engine = ScrobbleEngine::default();
+    let t = track("a", Some(208));
+    let out = run(
+        &mut engine,
+        [
+            ev(&t, PlaybackState::Paused, 183, 0),
+            ev(&t, PlaybackState::Playing, 183, 30),
+            ev(&t, PlaybackState::Playing, 186, 33),
+        ],
+    );
+    assert_eq!(scrobbles(&out).len(), 1, "{out:?}");
+}
+
+#[test]
 fn returning_to_the_same_track_credits_the_time_away() {
     let mut engine = ScrobbleEngine::default();
     let t = track("a", Some(200));
