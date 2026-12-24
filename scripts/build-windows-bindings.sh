@@ -56,7 +56,8 @@ if [[ ! -x "$bindgen" || "$(cat "$stamp" 2>/dev/null || true)" != "$bindgen_tag"
   printf '%s\n' "$bindgen_tag" > "$stamp"
 fi
 
-build_args=(-p scrova-ffi --lib "${cargo_profile[@]}")
+# macOS /bin/bash 3.2 treats an empty array as unset under `set -u`, so expand it only when set.
+build_args=(-p scrova-ffi --lib ${cargo_profile[@]+"${cargo_profile[@]}"})
 if [[ -n "$target" ]]; then
   build_args+=(--target "$target")
 fi

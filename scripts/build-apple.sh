@@ -19,7 +19,8 @@ export IPHONEOS_DEPLOYMENT_TARGET=17.0
 
 targets=(aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim)
 for target in "${targets[@]}"; do
-  cargo build -p scrova-ffi --lib "${cargo_profile[@]}" --target "$target"
+  # macOS /bin/bash 3.2 treats an empty array as unset under `set -u`, so expand it only when set.
+  cargo build -p scrova-ffi --lib ${cargo_profile[@]+"${cargo_profile[@]}"} --target "$target"
 done
 
 lib=libscrova_ffi.a

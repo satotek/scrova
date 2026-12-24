@@ -25,12 +25,13 @@ mkdir -p "$jni" "$kotlin"
 
 # API 26 matches the app's minSdk. Keeping it explicit avoids cargo-ndk's
 # default (21), which would advertise a lower minimum than the app supports.
+# macOS /bin/bash 3.2 treats an empty array as unset under `set -u`, so expand it only when set.
 cargo ndk \
   -t arm64-v8a \
   -t x86_64 \
   -P 26 \
   -o "$jni" \
-  build -p scrova-ffi --lib "${cargo_profile[@]}"
+  build -p scrova-ffi --lib ${cargo_profile[@]+"${cargo_profile[@]}"}
 
 for abi in "${abis[@]}"; do
   if [[ ! -f "$jni/$abi/$lib" ]]; then
