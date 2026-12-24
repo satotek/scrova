@@ -15,14 +15,22 @@ Rust コア（`scrova-ffi`）へ繋いで Last.fm へ Scrobble します。
   - SQLite キューは `%LOCALAPPDATA%\Scrova\scrova.sqlite` に保存
   - `StartupRegistration`: アンパッケージ向けに `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` へ
     `--minimized` 付きで登録・解除
+  - `CoreText`: Core が画面へ渡す文言。英語を内蔵し、起動時にアプリが OS の言語へ差し替える
+  - `ArtworkKey`: アートワークキャッシュのファイル名（Apple 版と同じキー）
+  - `AppLog`: 握りつぶした例外を記録する小さなローテーションログ
 - **`Scrova.Core.Tests/`**（`net10.0`、xUnit）
   - ホスト向け `scrova_ffi` 共有ライブラリ（macOS の `libscrova_ffi.dylib` など）を読み込み、
     ネットワーク無しで Scrobble 判定・キュー永続化・認証フローを検証できる
 - **`Scrova/`**（`net10.0-windows10.0.26100.0`、WinUI 3）
   - `Playback/MediaSessionObserver.cs`: GSMTC の監視とスナップショット発行
-  - `MainWindow`: Now Playing、アートワーク、Scrobble までの残り時間・達成表示、送信待ち / 失敗件数と
-    リトライ、最近の Scrobble 一覧、システムトレイ常駐（`H.NotifyIcon.WinUI`）
-  - `SettingsWindow`: Last.fm サインイン / サインアウト、送信待ちの即時送信・失敗再送、サインイン時自動起動
+  - `AppServices`: GSMTC の監視と Rust コアを、表示中のページやトレイ格納と無関係に持ち続ける
+  - `MainWindow`: 唯一のウィンドウ。タイトルバー、タブ（`SelectorBar`）、システムトレイ常駐（`H.NotifyIcon.WinUI`）
+  - `Pages/NowPlayingPage`: アートワーク、Scrobble 位置の目盛り付き進行バー、残り時間・達成表示、最後の Scrobble
+  - `Pages/HistoryPage`: 端末内の全履歴（50 件ずつ読み込み）と、送信待ち / 未送信の件数・即時送信・再試行
+  - `Pages/SettingsPage`: Last.fm / ListenBrainz のアカウント、Scrobble のタイミング、サインイン時自動起動、バージョン
+    （`CommunityToolkit.WinUI.Controls.SettingsControls`）
+  - `ArtworkCache`: 再生中に見えたアートワークを縮小保存し、履歴の行で使う
+  - `Strings/`: 英語と日本語の文言（後述）
 
 ## GSMTC（再生中の曲の取得）
 
@@ -44,15 +52,39 @@ Rust コア（`scrova-ffi`）へ繋いで Last.fm へ Scrobble します。
 
 ## 画面と常駐
 
-- **タイトルバー**: システム描画のまま、`AppWindow.TitleBar.PreferredTheme` をコンテンツの
-  `ActualTheme`（ライト / ダーク）に合わせ、テーマ変更時にも追従する（`TitleBarTheming.cs`）
+- **ウィンドウ**: 400×720 epx を既定とする縦長の 1 枚だけで、作業領域からはみ出さないように収める（`WindowSizing.cs`）。
+  「再生中」「履歴」「設定」のタブで切り替える
+- **タイトルバー**: WinAppSDK の `TitleBar` をコンテンツ側に置き、キャプションボタンだけがシステム描画。
+  その配色は `AppWindow.TitleBar.PreferredTheme` をコンテンツの `ActualTheme` に合わせて追従させる（`TitleBarTheming.cs`）
 - **システムトレイ常駐**: `H.NotifyIcon.WinUI` の `TaskbarIcon` を置き、メインウィンドウの閉じるボタンでは
   終了せず非表示にしてバックグラウンドで Scrobble を続ける。トレイの左クリックまたはメニューの
-  「Open Scrova」で再表示、「Quit Scrova」で終了する
-- **スタートアップ**: 設定の「Start at sign-in」を有効にすると HKCU の `Run` キーに `--minimized` 付きで
+  「Scrovaを開く」で再表示、「Scrovaを終了」で終了する
+- **スタートアップ**: 設定の「サインイン時に起動」を有効にすると HKCU の `Run` キーに `--minimized` 付きで
   登録され、サインイン時はトレイに最小化したまま起動する
-- **設定**: メインウィンドウ右下の「Settings」ボタン（または Ctrl+,）やトレイメニューから `SettingsWindow` を開く。
-  Last.fm のサインイン（ブラウザで承認すると自動で検知）、送信待ちの即時送信・失敗分リトライ、スタートアップ設定を行える
+- **設定**: 「設定」タブのほか、Ctrl+, やトレイメニューの「設定…」からも開く
+- **アイコン**: `Assets/Scrova.ico` を exe、ウィンドウ、トレイで共用する
+
+## 文言と言語
+
+表示言語は OS に従う（英語と日本語）。文言は `Scrova/Strings/{en-US,ja-JP}/Resources.resw` にあり、
+XAML は `x:Uid`、コードは `Localized` から参照する。日本語は macOS / iOS / Android 版に同じ文があればそれに揃える。
+
+`Core` で始まるキーは `Scrova.Core/CoreText.cs` の英語と対になっている。片方だけの変更や訳の漏れは
+`LocalizationTests` が検出する。
+
+## 保存するファイル
+
+すべて `%LOCALAPPDATA%\Scrova` に置く。
+
+| パス | 内容 |
+|---|---|
+| `scrova.sqlite` | 履歴と送信キュー |
+| `lastfm-session.bin` / `listenbrainz-session.bin` | DPAPI で暗号化した認証情報 |
+| `settings.json` | Scrobble のタイミング |
+| `Artwork\*.jpg` | 履歴用の縮小アートワーク（長辺 120 px）。消しても古い行が音符アイコンになるだけ |
+| `logs\scrova.log` | 例外の種類とメッセージ。1 MB で `scrova.log.1` に回し、古い 1 世代だけ残す |
+
+ログには URL のクエリ、トークン、セッションキー、`Authorization` の値を書かない（`LogRedaction` が書き込み前に取り除く）。
 
 ## 前提（2026-11-08 に確認した環境）
 
