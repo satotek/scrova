@@ -1,4 +1,7 @@
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
@@ -6,23 +9,14 @@ using Scrova.Core;
 using Scrova.Playback;
 using uniffi.scrova_ffi;
 using Windows.Storage.Streams;
+using Windows.UI;
 
 namespace Scrova.Pages;
 
-public sealed record RecentScrobbleItem(
-    string Title,
-    string Artist,
-    string TimeText,
-    string StatusText,
-    Visibility StatusVisibility);
-
-/// <summary>The current track with its scrobble progress, and the latest scrobbles.</summary>
+/// <summary>The current track with its scrobble progress, and the last scrobble.</summary>
 public sealed partial class NowPlayingPage : Page
 {
-    private const int DisplayedRecentLimit = 10;
-
-    private readonly string _emptyTitle;
-    private readonly string _emptyArtist;
+    private readonly DispatcherQueueTimer _ageTimer;
 
     // Artwork currently shown (or being decoded), and a counter so a slow decode of an
     // older cover never replaces a newer one.
@@ -30,13 +24,22 @@ public sealed partial class NowPlayingPage : Page
     private int _artworkVersion;
 
     private AppServices? _services;
+    private Action<AppSection>? _navigate;
+    private double? _thresholdFraction;
 
     public NowPlayingPage()
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
-        _emptyTitle = TitleText.Text;
-        _emptyArtist = ArtistText.Text;
+        RetryFailedButton.Content = Localized.Get("Retry");
+        NoticeSettingsButton.Content = Localized.Get("OpenSettings");
+        AutomationProperties.SetName(PlaybackProgress, Localized.Get("ScrobbleProgress"));
+        AutomationProperties.SetHelpText(LastScrobbledCard, Localized.Get("ShowsHistory"));
+
+        // Keeps "3m ago" true while nothing plays; playback refreshes it every second.
+        _ageTimer = DispatcherQueue.CreateTimer();
+        _ageTimer.Interval = TimeSpan.FromMinutes(1);
+        _ageTimer.Tick += (_, _) => RenderLastScrobbled();
     }
 
     private ScrovaService? Scrobbler => _services?.Scrobbler;
@@ -44,210 +47,181 @@ public sealed partial class NowPlayingPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _services = ((PageContext)e.Parameter).Services;
+        (_services, _navigate) = (PageContext)e.Parameter;
         _services.PlaybackChanged += RenderPlayback;
-        _services.ScrobblerChanged += RenderServiceState;
+        _services.ScrobblerChanged += RenderScrobbler;
+        _ageTimer.Start();
         RenderPlayback();
-        RenderServiceState();
+        RenderScrobbler();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        _ageTimer.Stop();
         if (_services is not null)
         {
             _services.PlaybackChanged -= RenderPlayback;
-            _services.ScrobblerChanged -= RenderServiceState;
+            _services.ScrobblerChanged -= RenderScrobbler;
         }
     }
 
-    private async void OnRetryFailedClick(object sender, RoutedEventArgs e)
-    {
-        if (Scrobbler is null)
-        {
-            return;
-        }
-
-        RetryFailedButton.IsEnabled = false;
-        try
-        {
-            await Scrobbler.RetryFailedAsync();
-        }
-        finally
-        {
-            RetryFailedButton.IsEnabled = !Scrobbler.IsSending;
-        }
-    }
+    // ---- Current track ----
 
     private void RenderPlayback()
     {
-        if (_services?.Playback is not { } s)
+        if (_services?.Playback is not { } playback)
         {
             return;
         }
 
-        if (!s.HasTrack)
+        RenderArtwork(playback.HasTrack ? playback.Artwork : null);
+        TrackPanel.Visibility = VisibleWhen(playback.HasTrack);
+        if (!playback.HasTrack)
         {
-            TitleText.Text = _emptyTitle;
-            ArtistText.Text = _emptyArtist;
-            AlbumText.Visibility = Visibility.Collapsed;
-            PlaybackDetails.Visibility = Visibility.Collapsed;
-            ScrobbleStatusText.Visibility = Visibility.Collapsed;
-            PlaybackProgress.Value = 0;
-            RenderArtwork(null);
+            TitleText.Text = Localized.Get("NothingPlaying");
+            DetailText.Text = Localized.Get("NothingPlayingDetail");
             return;
         }
 
-        TitleText.Text = s.Title ?? "";
-        ArtistText.Text = s.Artist ?? "Unknown artist";
-        AlbumText.Text = s.Album ?? "";
-        AlbumText.Visibility = s.Album is null ? Visibility.Collapsed : Visibility.Visible;
-        RenderArtwork(s.Artwork);
-
-        var state = s.State switch
+        var artist = playback.Artist ?? Localized.Get("UnknownArtist");
+        TitleText.Text = playback.Title ?? "";
+        DetailText.Text = playback.Album is null ? artist : $"{artist} — {playback.Album}";
+        SourceText.Text = _services.FriendlyAppName(playback.SourceAppId) ?? Localized.Get(playback.State switch
         {
-            PlaybackState.Playing => "Playing",
-            PlaybackState.Paused => "Paused",
-            _ => "Stopped",
-        };
-        var app = _services.FriendlyAppName(s.SourceAppId);
-        StateText.Text = app is null ? state : $"{state} · {app}";
-
-        TimeText.Text = (s.Position, s.Duration) switch
+            PlaybackState.Playing => "StatePlaying",
+            PlaybackState.Paused => "StatePaused",
+            _ => "StateStopped",
+        });
+        TimeText.Text = (playback.Position, playback.Duration) switch
         {
-            ({ } p, { } d) => $"{Format(p)} / {Format(d)}",
-            ({ } p, null) => Format(p),
+            ({ } position, { } duration) =>
+                $"{ScrobbleProgressReading.FormatClock(position)} / {ScrobbleProgressReading.FormatClock(duration)}",
+            ({ } position, null) => ScrobbleProgressReading.FormatClock(position),
             _ => "",
         };
-        PlaybackDetails.Visibility = Visibility.Visible;
-
-        PlaybackProgress.Value = s is { Position: { } pos, Duration: { } dur } && dur > TimeSpan.Zero
-            ? Math.Clamp(pos / dur * 100, 0, 100)
+        PlaybackProgress.Value = playback is { Position: { } at, Duration: { } length } && length > TimeSpan.Zero
+            ? Math.Clamp(at / length * 100, 0, 100)
             : 0;
 
         RenderScrobbleProgress();
     }
 
-    private void RenderServiceState()
-    {
-        RenderScrobbleProgress();
-
-        if (Scrobbler is null)
-        {
-            AccountStatusText.Text = "Rust core unavailable";
-            ShowNotice(_services?.SetupFailure);
-            return;
-        }
-
-        AccountStatusText.Text = Scrobbler.Account switch
-        {
-            AccountState.SignedIn signedIn => $"Signed in as {signedIn.Username}",
-            AccountState.AwaitingApproval => "Waiting for Last.fm approval…",
-            _ => "Not signed in to Last.fm",
-        };
-
-        var pending = Scrobbler.PendingCount;
-        var failed = Scrobbler.FailedCount;
-        QueueSummaryText.Text = (pending, failed) switch
-        {
-            (> 0, > 0) => $"{pending} waiting · {failed} failed",
-            (> 0, 0) => $"{pending} waiting to send",
-            (0, > 0) => $"{failed} failed",
-            _ => "",
-        };
-        QueueSummaryText.Visibility = pending > 0 || failed > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        FailedBanner.Visibility = failed > 0 ? Visibility.Visible : Visibility.Collapsed;
-        FailedBannerText.Text = failed == 1
-            ? "1 scrobble failed to send."
-            : $"{failed} scrobbles failed to send.";
-        RetryFailedButton.IsEnabled = !Scrobbler.IsSending;
-
-        var recent = Scrobbler.RecentScrobbles;
-        if (recent.Count == 0)
-        {
-            RecentEmptyText.Visibility = Visibility.Visible;
-            RecentList.Visibility = Visibility.Collapsed;
-            RecentList.ItemsSource = null;
-        }
-        else
-        {
-            var now = DateTimeOffset.Now;
-            var items = new List<RecentScrobbleItem>(Math.Min(recent.Count, DisplayedRecentLimit));
-            foreach (var record in recent.Take(DisplayedRecentLimit))
-            {
-                var statusText = DescribeStatus(record.Status);
-                items.Add(new RecentScrobbleItem(
-                    Title: record.Track.Title,
-                    Artist: string.IsNullOrWhiteSpace(record.Track.Artist) ? "Unknown artist" : record.Track.Artist,
-                    TimeText: FormatRelativeTime(record.StartedAt, now),
-                    StatusText: statusText ?? "",
-                    StatusVisibility: statusText is null ? Visibility.Collapsed : Visibility.Visible));
-            }
-
-            RecentEmptyText.Visibility = Visibility.Collapsed;
-            RecentList.Visibility = Visibility.Visible;
-            RecentList.ItemsSource = items;
-        }
-
-        var notice = _services?.SetupFailure
-            ?? Scrobbler.AccountNotice
-            ?? Scrobbler.LastError
-            ?? (Scrobbler.Account is AccountState.SignedOut && !Scrobbler.HasCredentials
-                ? LastfmCredentials.MissingCredentialsNotice
-                : null);
-        ShowNotice(notice);
-    }
-
     private void RenderScrobbleProgress()
     {
         var progress = Scrobbler?.CurrentProgress;
-        if (progress is null || !_services!.Playback.HasTrack)
+        _thresholdFraction = progress is { Threshold: { } threshold, Track.Duration: { } duration } && duration > TimeSpan.Zero
+            ? threshold / duration
+            : null;
+        PlaceThresholdTick();
+
+        StatusPill.Visibility = VisibleWhen(progress is not null);
+        if (progress is null)
         {
-            ScrobbleStatusText.Visibility = Visibility.Collapsed;
             return;
         }
 
         var reading = ScrobbleProgressReading.From(progress, DateTimeOffset.UtcNow);
-        ScrobbleStatusText.Text = reading.StatusText;
-        ScrobbleStatusText.Visibility = Visibility.Visible;
-    }
-
-    private void ShowNotice(string? message)
-    {
-        NoticeText.Text = message ?? "";
-        NoticeText.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private static string? DescribeStatus(DeliveryStatus status) =>
-        status switch
+        var isPaused = _services?.Playback.State != PlaybackState.Playing;
+        var (glyph, text, isCounting) = reading switch
         {
-            DeliveryStatus.Pending or DeliveryStatus.Sending => "Waiting to send",
-            DeliveryStatus.Submitted => null,
-            DeliveryStatus.Ignored => "Ignored by Last.fm",
-            DeliveryStatus.Failed => "Not sent",
-            _ => null,
+            { Scrobbled: true } => ("\uE73E", reading.StatusText, true),
+            { Remaining: null } => ("\uE946", reading.StatusText, false),
+            _ when isPaused => ("\uE769", Localized.Format("PausedStatus", reading.StatusText), false),
+            _ => ("\uE916", reading.StatusText, true),
+        };
+        StatusIcon.Glyph = glyph;
+        StatusText.Text = text;
+        VisualStateManager.GoToState(this, isCounting ? "Counting" : "NotCounting", useTransitions: false);
+    }
+
+    private void OnMeterSizeChanged(object sender, SizeChangedEventArgs e) => PlaceThresholdTick();
+
+    private void PlaceThresholdTick()
+    {
+        ThresholdTick.Visibility = VisibleWhen(_thresholdFraction is not null);
+        if (_thresholdFraction is { } fraction)
+        {
+            var left = (Meter.ActualWidth - ThresholdTick.Width) * Math.Clamp(fraction, 0, 1);
+            ThresholdTick.Margin = new Thickness(Math.Max(0, left), 0, 0, 0);
+        }
+    }
+
+    // ---- Account, queue and last scrobble ----
+
+    private void RenderScrobbler()
+    {
+        RenderScrobbleProgress();
+        RenderNotice();
+        RenderFailed();
+        RenderLastScrobbled();
+    }
+
+    private void RenderNotice()
+    {
+        var (title, message, severity, offersSettings) = Scrobbler switch
+        {
+            null => ("", _services?.SetupFailure, InfoBarSeverity.Error, false),
+            { AccountNotice: { } notice } => ("", notice, InfoBarSeverity.Warning, true),
+            { LastError: { } error } => ("", error, InfoBarSeverity.Warning, false),
+            { Account: AccountState.AwaitingApproval } =>
+                (Localized.Get("ApprovalTitle"), Localized.Get("ApprovalDetail"), InfoBarSeverity.Informational, true),
+            { CanSendScrobbles: false } =>
+                ("", Localized.Get("CoreNotConnected"), InfoBarSeverity.Informational, true),
+            _ => ("", null, InfoBarSeverity.Informational, false),
         };
 
-    private static string FormatRelativeTime(DateTime startedAtUtc, DateTimeOffset now)
+        NoticeBar.Title = title;
+        NoticeBar.Message = message ?? "";
+        NoticeBar.Severity = severity;
+        NoticeSettingsButton.Visibility = VisibleWhen(offersSettings);
+        NoticeBar.IsOpen = !string.IsNullOrWhiteSpace(message);
+    }
+
+    private void RenderFailed()
     {
-        var started = new DateTimeOffset(DateTime.SpecifyKind(startedAtUtc, DateTimeKind.Utc)).ToLocalTime();
-        var elapsed = now - started;
-        if (elapsed < TimeSpan.FromMinutes(1))
+        var failed = Scrobbler?.FailedCount ?? 0;
+        FailedBar.Message = failed == 1
+            ? Localized.Get("FailedOne")
+            : Localized.Format("FailedMany", failed);
+        RetryFailedButton.IsEnabled = Scrobbler is { IsSending: false };
+        FailedBar.IsOpen = failed > 0;
+    }
+
+    private void RenderLastScrobbled()
+    {
+        var record = Scrobbler?.RecentScrobbles.FirstOrDefault();
+        LastScrobbledCard.Visibility = VisibleWhen(record is not null);
+        if (record is null || _services is null)
         {
-            return "Just now";
-        }
-        if (elapsed < TimeSpan.FromHours(1))
-        {
-            return $"{(int)elapsed.TotalMinutes}m ago";
-        }
-        if (elapsed < TimeSpan.FromDays(1))
-        {
-            return $"{(int)elapsed.TotalHours}h ago";
+            return;
         }
 
-        return started.ToString("g");
+        var now = DateTimeOffset.Now;
+        if (LastScrobbledRow.Row is { } row && row.Id == record.Id)
+        {
+            row.Update(record, _services, now);
+        }
+        else
+        {
+            LastScrobbledRow.Row = new ScrobbleRow(record, _services, now);
+        }
+
+        AutomationProperties.SetName(
+            LastScrobbledCard,
+            Localized.Format("LastScrobbledRow", LastScrobbledRow.Row!));
     }
+
+    private void OnOpenSettingsClick(object sender, RoutedEventArgs e) => _navigate?.Invoke(AppSection.Settings);
+
+    private void OnLastScrobbledClick(object sender, RoutedEventArgs e) => _navigate?.Invoke(AppSection.History);
+
+    private void OnRetryFailedClick(object sender, RoutedEventArgs e) => _ = Scrobbler?.RetryFailedAsync();
+
+    // ---- Artwork ----
+
+    private void OnArtworkFrameSizeChanged(object sender, SizeChangedEventArgs e) =>
+        ((FrameworkElement)sender).Height = e.NewSize.Width;
 
     /// <summary>Shows the cover (decoded on this UI thread), or the note icon when there is none.</summary>
     private void RenderArtwork(byte[]? bytes)
@@ -262,7 +236,7 @@ public sealed partial class NowPlayingPage : Page
 
         if (bytes is null)
         {
-            ShowArtwork(null);
+            ShowArtwork(null, null);
             return;
         }
 
@@ -271,6 +245,8 @@ public sealed partial class NowPlayingPage : Page
 
     private async Task DecodeArtworkAsync(byte[] bytes, int version)
     {
+        BitmapImage? bitmap = null;
+        Color? tint = null;
         try
         {
             using var stream = new InMemoryRandomAccessStream();
@@ -283,37 +259,42 @@ public sealed partial class NowPlayingPage : Page
 
             stream.Seek(0);
 
-            // The box is 200 epx; decoding at that size keeps large covers from holding full-size bitmaps.
-            var bitmap = new BitmapImage
+            // Decoding at the largest size it is shown keeps large covers from holding full-size bitmaps.
+            var decoded = new BitmapImage
             {
                 DecodePixelType = DecodePixelType.Logical,
-                DecodePixelWidth = 200,
+                DecodePixelWidth = 360,
             };
-            await bitmap.SetSourceAsync(stream);
-
-            if (version == _artworkVersion)
-            {
-                ShowArtwork(bitmap);
-            }
+            await decoded.SetSourceAsync(stream);
+            bitmap = decoded;
+            tint = await Task.Run(() => ArtworkTint.FromAsync(bytes));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Unknown or corrupt image format: keep the fallback icon.
             AppLog.Error("artwork.decode", ex);
-            if (version == _artworkVersion)
-            {
-                ShowArtwork(null);
-            }
+        }
+
+        if (version == _artworkVersion)
+        {
+            ShowArtwork(bitmap, tint);
         }
     }
 
-    private void ShowArtwork(BitmapImage? bitmap)
+    private void ShowArtwork(BitmapImage? bitmap, Color? tint)
     {
         ArtworkImage.Source = bitmap;
-        ArtworkImage.Visibility = bitmap is null ? Visibility.Collapsed : Visibility.Visible;
-        ArtworkFallback.Visibility = bitmap is null ? Visibility.Visible : Visibility.Collapsed;
+        ArtworkFallback.Visibility = VisibleWhen(bitmap is null);
+
+        // Interpolating to "Transparent" (transparent black in some renderers) would grey the
+        // edges, so the ends keep the hue and drop only the alpha.
+        var middle = tint ?? Colors.Transparent;
+        var edge = Color.FromArgb(0, middle.R, middle.G, middle.B);
+        TintTop.Color = edge;
+        TintMiddle.Color = middle;
+        TintBottom.Color = edge;
     }
 
-    private static string Format(TimeSpan t) =>
-        t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+    private static Visibility VisibleWhen(bool condition) =>
+        condition ? Visibility.Visible : Visibility.Collapsed;
 }

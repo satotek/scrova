@@ -75,17 +75,17 @@
   <data name="Retry" xml:space="preserve">
     <value>Retry</value>
   </data>
-  <data name="RecentHeader.Text" xml:space="preserve">
-    <value>Recent scrobbles</value>
+  <data name="LastScrobbled.Text" xml:space="preserve">
+    <value>Last scrobbled</value>
+  </data>
+  <data name="LastScrobbledRow" xml:space="preserve">
+    <value>Last scrobbled: {0}</value>
+  </data>
+  <data name="ShowsHistory" xml:space="preserve">
+    <value>Shows your history</value>
   </data>
   <data name="RecentEmpty.Text" xml:space="preserve">
     <value>Tracks appear here once you've listened to half of them, or four minutes.</value>
-  </data>
-  <data name="ShowAllText.Text" xml:space="preserve">
-    <value>Show all</value>
-  </data>
-  <data name="ShowAllHistory" xml:space="preserve">
-    <value>Show all history</value>
   </data>
   <data name="StatusSent" xml:space="preserve">
     <value>Sent</value>
