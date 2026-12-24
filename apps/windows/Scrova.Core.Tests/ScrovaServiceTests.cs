@@ -211,6 +211,126 @@ public sealed class ScrovaServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SigningInAgainReplacesTheFirstAttemptWithoutDisturbingTheSecond()
+    {
+        var firstRequest = new TaskCompletionSource<AuthRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var approve = new TaskCompletionSource<LastfmAccount>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fake = new FakeScrova { OnCompleteAuthorizationAsync = _ => approve.Task };
+        fake.AuthorizationRequests.Enqueue(firstRequest.Task);
+        fake.AuthorizationRequests.Enqueue(Task.FromResult(FakeScrova.ApprovalRequest("tok-2")));
+        List<Uri> opened = [];
+        var store = new InMemorySessionStore();
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"),
+            openBrowser: opened.Add);
+
+        var first = service.StartSignInAsync();
+        var second = service.StartSignInAsync();
+        await WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
+
+        // The first request failing late must not sign out the attempt the user is approving.
+        firstRequest.SetException(new ScrovaException.Network("offline"));
+        await first.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.IsType<AccountState.AwaitingApproval>(service.Account);
+        Assert.Null(service.AccountNotice);
+        Assert.Contains("tok-2", Assert.Single(opened).Query);
+
+        approve.SetResult(new LastfmAccount("bob", "sk-approved", false));
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("bob", Assert.IsType<AccountState.SignedIn>(service.Account).Username);
+        Assert.Equal(new LastfmSession("bob", "sk-approved"), store.Load());
+    }
+
+    [Fact]
+    public async Task SigningInAgainWhileTheFirstAttemptPollsKeepsTheSecondWaiting()
+    {
+        var fake = new FakeScrova { OnCompleteAuthorization = _ => throw new ScrovaException.AuthorizationPending() };
+        using var service = new ScrovaService(
+            fake,
+            new InMemorySessionStore(),
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"),
+            openBrowser: _ => { },
+            approvalPollInterval: TimeSpan.FromMilliseconds(5),
+            approvalTimeout: TimeSpan.FromMinutes(5));
+
+        var first = service.StartSignInAsync();
+        await WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
+        var second = service.StartSignInAsync();
+        await first.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(second.IsCompleted);
+        Assert.IsType<AccountState.AwaitingApproval>(service.Account);
+        Assert.Null(service.AccountNotice);
+
+        service.CancelSignIn();
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("file:///C:/Windows")]
+    public async Task InvalidApprovalUrlEndsTheAttemptAndAllowsAnother(string url)
+    {
+        var fake = new FakeScrova();
+        fake.AuthorizationRequests.Enqueue(Task.FromResult(new AuthRequest("tok-1", url)));
+        fake.CompleteResults.Enqueue(() => new LastfmAccount("bob", "sk-approved", false));
+        List<Uri> opened = [];
+        using var service = new ScrovaService(
+            fake,
+            new InMemorySessionStore(),
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"),
+            openBrowser: opened.Add);
+
+        await service.StartSignInAsync();
+
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+        Assert.Equal("Last.fm did not return an approval page.", service.AccountNotice);
+        Assert.Empty(opened);
+
+        await service.StartSignInAsync();
+
+        Assert.IsType<AccountState.SignedIn>(service.Account);
+        Assert.Null(service.AccountNotice);
+    }
+
+    [Fact]
+    public async Task DisposeEndsAPendingSignIn()
+    {
+        var fake = new FakeScrova { OnCompleteAuthorization = _ => throw new ScrovaException.AuthorizationPending() };
+        var service = new ScrovaService(
+            fake,
+            new InMemorySessionStore(),
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"),
+            openBrowser: _ => { },
+            approvalPollInterval: TimeSpan.FromSeconds(10),
+            approvalTimeout: TimeSpan.FromMinutes(5));
+        var signIn = service.StartSignInAsync();
+        await WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
+
+        service.Dispose();
+
+        await signIn.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; !condition(); attempt++)
+        {
+            Assert.True(attempt < 500, "The expected state was not reached.");
+            await Task.Delay(10);
+        }
+    }
+
+    [Fact]
     public void SwitchingSourceAppClosesPreviousEngineSession()
     {
         var fake = new FakeScrova();
@@ -530,7 +650,9 @@ public sealed class ScrovaServiceTests : IDisposable
         public int RetryFailedCalls { get; private set; }
         public int ValidateListenBrainzCalls { get; private set; }
         public uint RetryFailedResult { get; set; }
+        public Queue<Task<AuthRequest>> AuthorizationRequests { get; } = new();
         public Queue<Func<LastfmAccount>> CompleteResults { get; } = new();
+        public Func<string, Task<LastfmAccount>>? OnCompleteAuthorizationAsync { get; set; }
         public Func<string, LastfmAccount>? OnCompleteAuthorization { get; set; }
         public Func<string, ListenBrainzAccount>? OnValidateListenBrainzToken { get; set; }
         public Func<FlushReport>? OnFlush { get; set; }
@@ -540,11 +662,21 @@ public sealed class ScrovaServiceTests : IDisposable
         public Task<AuthRequest> BeginAuthorization()
         {
             BeginAuthorizationCalls++;
-            return Task.FromResult(new AuthRequest("tok-1", "https://www.last.fm/api/auth/?api_key=key&token=tok-1"));
+            return AuthorizationRequests.TryDequeue(out var request)
+                ? request
+                : Task.FromResult(ApprovalRequest("tok-1"));
         }
+
+        public static AuthRequest ApprovalRequest(string token) =>
+            new(token, $"https://www.last.fm/api/auth/?api_key=key&token={token}");
 
         public Task<LastfmAccount> CompleteAuthorization(string token)
         {
+            if (OnCompleteAuthorizationAsync is not null)
+            {
+                return OnCompleteAuthorizationAsync(token);
+            }
+
             if (OnCompleteAuthorization is not null)
             {
                 return Task.FromResult(OnCompleteAuthorization(token));

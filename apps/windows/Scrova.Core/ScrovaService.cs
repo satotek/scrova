@@ -377,24 +377,138 @@ public sealed class ScrovaService : IDisposable
             return;
         }
 
-        CancellationTokenSource cts;
+        using var attempt = new CancellationTokenSource();
+        if (!await BeginSignInAttemptAsync(attempt).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        NotifyStateChanged();
+
+        var signedIn = false;
+        try
+        {
+            signedIn = await RunSignInAttemptAsync(attempt).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (attempt.IsCancellationRequested)
+        {
+            // Whoever cancelled the attempt already set the state that replaces it.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppLog.Error("lastfm.sign-in", ex);
+            await FailSignInAttemptAsync(attempt, DescribeError(ex)).ConfigureAwait(false);
+        }
+        finally
+        {
+            await EndSignInAttemptAsync(attempt).ConfigureAwait(false);
+        }
+
+        if (signedIn)
+        {
+            await FlushAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="attempt"/> the current one, cancelling the one before it. Only the
+    /// call that created an attempt disposes it, because it may still be using the token.
+    /// </summary>
+    private async Task<bool> BeginSignInAttemptAsync(CancellationTokenSource attempt)
+    {
         await _authGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_disposed)
+            // The button can be clicked again before the page shows that the account is connected.
+            if (_disposed || Account is AccountState.SignedIn)
             {
-                return;
+                return false;
             }
 
             _approvalCts?.Cancel();
-            _approvalCts?.Dispose();
-            cts = new CancellationTokenSource();
-            _approvalCts = cts;
-
+            _approvalCts = attempt;
             lock (_stateLock)
             {
                 _accountNotice = null;
             }
+
+            return true;
+        }
+        finally
+        {
+            _authGate.Release();
+        }
+    }
+
+    /// <summary>Returns whether the account was connected.</summary>
+    private async Task<bool> RunSignInAttemptAsync(CancellationTokenSource attempt)
+    {
+        var request = await _scrova.BeginAuthorization().ConfigureAwait(false);
+        attempt.Token.ThrowIfCancellationRequested();
+
+        if (!Uri.TryCreate(request.Url, UriKind.Absolute, out var approvalUrl)
+            || (approvalUrl.Scheme != Uri.UriSchemeHttps && approvalUrl.Scheme != Uri.UriSchemeHttp))
+        {
+            await FailSignInAttemptAsync(attempt, CoreText.Get(CoreText.NoApprovalPage)).ConfigureAwait(false);
+            return false;
+        }
+
+        if (!await UpdateSignInAttemptAsync(attempt, () => SetAccount(new AccountState.AwaitingApproval(approvalUrl)))
+                .ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        try
+        {
+            _openBrowser(approvalUrl);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Polling goes on: the page can be opened again from Settings.
+            AppLog.Error("lastfm.open-approval", ex);
+            await UpdateSignInAttemptAsync(attempt, () => SetNotice(CoreText.Get(CoreText.BrowserUnavailable)))
+                .ConfigureAwait(false);
+        }
+
+        var account = await LastfmApproval.WaitForSessionAsync(
+            _scrova,
+            request.Token,
+            _approvalPollInterval,
+            _approvalTimeout,
+            attempt.Token).ConfigureAwait(false);
+
+        return await UpdateSignInAttemptAsync(attempt, () =>
+        {
+            _sessionStore.Save(new LastfmSession(account.Username, account.SessionKey));
+            _scrova.SetSessionKey(account.SessionKey);
+            SetAccount(new AccountState.SignedIn(account.Username));
+            SetNotice(null);
+        }).ConfigureAwait(false);
+    }
+
+    private Task FailSignInAttemptAsync(CancellationTokenSource attempt, string notice) =>
+        UpdateSignInAttemptAsync(attempt, () =>
+        {
+            SetAccount(new AccountState.SignedOut());
+            SetNotice(notice);
+        });
+
+    /// <summary>
+    /// Runs <paramref name="update"/> unless a newer attempt, a cancel or a sign-out has replaced
+    /// this one, whose state it must not overwrite. Returns whether it ran.
+    /// </summary>
+    private async Task<bool> UpdateSignInAttemptAsync(CancellationTokenSource attempt, Action update)
+    {
+        await _authGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_disposed || !ReferenceEquals(_approvalCts, attempt))
+            {
+                return false;
+            }
+
+            update();
         }
         finally
         {
@@ -402,110 +516,23 @@ public sealed class ScrovaService : IDisposable
         }
 
         NotifyStateChanged();
+        return true;
+    }
 
+    /// <summary>Forgets the attempt before its creator disposes it, so nobody cancels it afterwards.</summary>
+    private async Task EndSignInAttemptAsync(CancellationTokenSource attempt)
+    {
+        await _authGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            var request = await _scrova.BeginAuthorization().ConfigureAwait(false);
-            cts.Token.ThrowIfCancellationRequested();
-
-            if (!Uri.TryCreate(request.Url, UriKind.Absolute, out var approvalUrl)
-                || (approvalUrl.Scheme != Uri.UriSchemeHttps && approvalUrl.Scheme != Uri.UriSchemeHttp))
+            if (ReferenceEquals(_approvalCts, attempt))
             {
-                lock (_stateLock)
-                {
-                    _account = new AccountState.SignedOut();
-                    _accountNotice = CoreText.Get(CoreText.NoApprovalPage);
-                }
-                NotifyStateChanged();
-                return;
+                _approvalCts = null;
             }
-
-            lock (_stateLock)
-            {
-                _account = new AccountState.AwaitingApproval(approvalUrl);
-            }
-            NotifyStateChanged();
-
-            try
-            {
-                _openBrowser(approvalUrl);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                lock (_stateLock)
-                {
-                    _accountNotice = CoreText.Get(CoreText.BrowserUnavailable);
-                }
-                NotifyStateChanged();
-                AppLog.Error("lastfm.open-approval", ex);
-            }
-
-            var account = await LastfmApproval.WaitForSessionAsync(
-                _scrova,
-                request.Token,
-                _approvalPollInterval,
-                _approvalTimeout,
-                cts.Token).ConfigureAwait(false);
-
-            bool committed = false;
-            await _authGate.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                // Ensure CancelSignIn / SignOut did not supersede this attempt while polling.
-                if (!_disposed && !cts.IsCancellationRequested && ReferenceEquals(_approvalCts, cts))
-                {
-                    _sessionStore.Save(new LastfmSession(account.Username, account.SessionKey));
-                    _scrova.SetSessionKey(account.SessionKey);
-                    lock (_stateLock)
-                    {
-                        _account = new AccountState.SignedIn(account.Username);
-                        _accountNotice = null;
-                    }
-                    _approvalCts = null;
-                    committed = true;
-                }
-            }
-            finally
-            {
-                _authGate.Release();
-            }
-
-            if (committed)
-            {
-                NotifyStateChanged();
-                await FlushAsync().ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // CancelSignIn / SignOut / Dispose already reset state.
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            AppLog.Error("lastfm.sign-in", ex);
-            await _authGate.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                if (ReferenceEquals(_approvalCts, cts))
-                {
-                    _approvalCts = null;
-                }
-            }
-            finally
-            {
-                _authGate.Release();
-            }
-
-            lock (_stateLock)
-            {
-                _account = new AccountState.SignedOut();
-                _accountNotice = DescribeError(ex);
-            }
-            NotifyStateChanged();
         }
         finally
         {
-            cts.Dispose();
+            _authGate.Release();
         }
     }
 
@@ -916,6 +943,22 @@ public sealed class ScrovaService : IDisposable
         }
     }
 
+    private void SetAccount(AccountState account)
+    {
+        lock (_stateLock)
+        {
+            _account = account;
+        }
+    }
+
+    private void SetNotice(string? notice)
+    {
+        lock (_stateLock)
+        {
+            _accountNotice = notice;
+        }
+    }
+
     private void NotifyStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
 
     private static void OpenInDefaultBrowser(Uri uri)
@@ -940,16 +983,24 @@ public sealed class ScrovaService : IDisposable
         _flushTimer?.Dispose();
         _flushTimer = null;
 
-        _approvalCts?.Cancel();
-        _approvalCts?.Dispose();
-        _approvalCts = null;
+        _authGate.Wait();
+        try
+        {
+            _approvalCts?.Cancel();
+            _approvalCts = null;
+        }
+        finally
+        {
+            _authGate.Release();
+        }
 
         if (_ownsScrova && _scrova is IDisposable disposable)
         {
             disposable.Dispose();
         }
 
-        _authGate.Dispose();
+        // _authGate stays undisposed: the cancelled sign-in still passes through it, and a
+        // SemaphoreSlim holds nothing to free unless its wait handle is used.
         _flushGate.Dispose();
         _listenBrainzGate.Dispose();
         StateChanged = null;
