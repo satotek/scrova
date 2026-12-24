@@ -51,6 +51,7 @@ public sealed class ScrovaService : IDisposable
     private readonly TimeSpan _approvalTimeout;
     private readonly bool _monitorNetwork;
 
+    private readonly AccountNotices _notices = new();
     private readonly object _playbackLock = new();
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _authGate = new(1, 1);
@@ -64,7 +65,6 @@ public sealed class ScrovaService : IDisposable
 
     private AccountState _account = new AccountState.SignedOut();
     private string? _listenBrainzUsername;
-    private string? _accountNotice;
     private string? _lastError;
     private bool _isSending;
     private SessionProgress? _currentProgress;
@@ -169,10 +169,7 @@ public sealed class ScrovaService : IDisposable
     /// <summary>Whether Last.fm or ListenBrainz can currently receive scrobbles.</summary>
     public bool CanSendScrobbles => Account is AccountState.SignedIn || ListenBrainzUsername is not null;
 
-    public string? AccountNotice
-    {
-        get { lock (_stateLock) return _accountNotice; }
-    }
+    public AccountNotice? AccountNotice => _notices.Current;
 
     public string? LastError
     {
@@ -244,10 +241,12 @@ public sealed class ScrovaService : IDisposable
             {
                 // Keeping the old rules avoids a timing that silently reverts at the next start.
                 AppLog.Error("scrobble-rules.save", ex);
-                SetNotice(CoreText.Get(CoreText.SettingsNotSaved));
+                _notices.Set(AccountNoticeKind.Settings, CoreText.Get(CoreText.SettingsNotSaved));
                 NotifyStateChanged();
                 return;
             }
+
+            _notices.Clear(AccountNoticeKind.Settings);
 
             SessionProgress? progress = null;
             bool hasSession;
@@ -387,10 +386,7 @@ public sealed class ScrovaService : IDisposable
 
         if (!_credentials.IsConfigured)
         {
-            lock (_stateLock)
-            {
-                _accountNotice = LastfmCredentials.MissingCredentialsNotice;
-            }
+            _notices.Set(AccountNoticeKind.Lastfm, LastfmCredentials.MissingCredentialsNotice);
             NotifyStateChanged();
             return;
         }
@@ -447,11 +443,7 @@ public sealed class ScrovaService : IDisposable
 
             _approvalCts?.Cancel();
             _approvalCts = attempt;
-            lock (_stateLock)
-            {
-                _accountNotice = null;
-            }
-
+            _notices.Clear(AccountNoticeKind.Lastfm);
             return true;
         }
         finally
@@ -487,7 +479,8 @@ public sealed class ScrovaService : IDisposable
         {
             // Polling goes on: the page can be opened again from Settings.
             AppLog.Error("lastfm.open-approval", ex);
-            await UpdateSignInAttemptAsync(attempt, () => SetNotice(CoreText.Get(CoreText.BrowserUnavailable)))
+            await UpdateSignInAttemptAsync(attempt, () =>
+                    _notices.Set(AccountNoticeKind.Lastfm, CoreText.Get(CoreText.BrowserUnavailable)))
                 .ConfigureAwait(false);
         }
 
@@ -503,7 +496,7 @@ public sealed class ScrovaService : IDisposable
             _sessionStore.Save(new LastfmSession(account.Username, account.SessionKey));
             _scrova.SetSessionKey(account.SessionKey);
             SetAccount(new AccountState.SignedIn(account.Username));
-            SetNotice(null);
+            _notices.Clear(AccountNoticeKind.Lastfm);
         }).ConfigureAwait(false);
     }
 
@@ -511,7 +504,7 @@ public sealed class ScrovaService : IDisposable
         UpdateSignInAttemptAsync(attempt, () =>
         {
             SetAccount(new AccountState.SignedOut());
-            SetNotice(notice);
+            _notices.Set(AccountNoticeKind.Lastfm, notice);
         });
 
     /// <summary>
@@ -567,10 +560,7 @@ public sealed class ScrovaService : IDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 AppLog.Error("lastfm.open-approval", ex);
-                lock (_stateLock)
-                {
-                    _accountNotice = CoreText.Get(CoreText.BrowserUnavailable);
-                }
+                _notices.Set(AccountNoticeKind.Lastfm, CoreText.Get(CoreText.BrowserUnavailable));
                 NotifyStateChanged();
             }
         }
@@ -589,8 +579,8 @@ public sealed class ScrovaService : IDisposable
                 {
                     _account = new AccountState.SignedOut();
                 }
-                _accountNotice = null;
             }
+            _notices.Clear(AccountNoticeKind.Lastfm);
         }
         finally
         {
@@ -620,7 +610,9 @@ public sealed class ScrovaService : IDisposable
             _scrova.SetSessionKey(null);
             var removed = TryClearStored("lastfm.clear-session", _sessionStore.Clear);
             SetAccount(new AccountState.SignedOut());
-            SetNotice(notice ?? (removed ? null : CoreText.Get(CoreText.CredentialsNotRemoved)));
+            _notices.Set(
+                AccountNoticeKind.Lastfm,
+                notice ?? (removed ? null : CoreText.Get(CoreText.CredentialsNotRemoved)));
         }
         finally
         {
@@ -684,8 +676,8 @@ public sealed class ScrovaService : IDisposable
             lock (_stateLock)
             {
                 _listenBrainzUsername = account.Username;
-                _accountNotice = null;
             }
+            _notices.Clear(AccountNoticeKind.ListenBrainz);
         }
         finally
         {
@@ -712,16 +704,13 @@ public sealed class ScrovaService : IDisposable
 
             _scrova.SetListenbrainzToken(null);
             var removed = TryClearStored("listenbrainz.clear-token", _sessionStore.ClearListenBrainz);
-            notice ??= removed ? null : CoreText.Get(CoreText.CredentialsNotRemoved);
             lock (_stateLock)
             {
                 _listenBrainzUsername = null;
-                if (notice is not null
-                    || string.Equals(_accountNotice, CoreText.Get(CoreText.ListenBrainzTokenRejected), StringComparison.Ordinal))
-                {
-                    _accountNotice = notice;
-                }
             }
+            _notices.Set(
+                AccountNoticeKind.ListenBrainz,
+                notice ?? (removed ? null : CoreText.Get(CoreText.CredentialsNotRemoved)));
         }
         finally
         {
@@ -781,10 +770,7 @@ public sealed class ScrovaService : IDisposable
             }
 
             var report = await _scrova.Flush().ConfigureAwait(false);
-            lock (_stateLock)
-            {
-                _accountNotice = null;
-            }
+            _notices.Clear(AccountNoticeKind.Sending);
             return report;
         }
         catch (Exception ex) when (IsAccountRejected(ex))
@@ -795,10 +781,7 @@ public sealed class ScrovaService : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppLog.Error("queue.flush", ex);
-            lock (_stateLock)
-            {
-                _accountNotice = DescribeError(ex);
-            }
+            _notices.Set(AccountNoticeKind.Sending, DescribeError(ex));
             return null;
         }
         finally
@@ -827,10 +810,7 @@ public sealed class ScrovaService : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppLog.Error("queue.retry-failed", ex);
-            lock (_stateLock)
-            {
-                _accountNotice = DescribeError(ex);
-            }
+            _notices.Set(AccountNoticeKind.Sending, DescribeError(ex));
             NotifyStateChanged();
             return 0;
         }
@@ -956,14 +936,6 @@ public sealed class ScrovaService : IDisposable
         lock (_stateLock)
         {
             _account = account;
-        }
-    }
-
-    private void SetNotice(string? notice)
-    {
-        lock (_stateLock)
-        {
-            _accountNotice = notice;
         }
     }
 

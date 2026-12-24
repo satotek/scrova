@@ -75,7 +75,7 @@ public sealed partial class SettingsPage : Page
         var (message, severity) = Scrobbler switch
         {
             null => (_services?.SetupFailure, InfoBarSeverity.Error),
-            { AccountNotice: { } notice } => (notice, InfoBarSeverity.Warning),
+            { AccountNotice.Text: { } notice } => (notice, InfoBarSeverity.Warning),
             { HasCredentials: false, Account: AccountState.SignedOut } =>
                 (LastfmCredentials.MissingCredentialsNotice, InfoBarSeverity.Informational),
             _ => (null, InfoBarSeverity.Informational),

@@ -170,7 +170,7 @@ public sealed partial class NowPlayingPage : Page
         var (title, message, severity, offersSettings) = Scrobbler switch
         {
             null => ("", _services?.SetupFailure, InfoBarSeverity.Error, false),
-            { AccountNotice: { } notice } => ("", notice, InfoBarSeverity.Warning, true),
+            { AccountNotice.Text: { } notice } => ("", notice, InfoBarSeverity.Warning, true),
             { LastError: { } error } => ("", error, InfoBarSeverity.Warning, false),
             { Account: AccountState.AwaitingApproval } =>
                 (Localized.Get("ApprovalTitle"), Localized.Get("ApprovalDetail"), InfoBarSeverity.Informational, true),

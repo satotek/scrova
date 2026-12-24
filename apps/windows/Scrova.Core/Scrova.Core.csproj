@@ -15,6 +15,10 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Scrova.Core.Tests" />
+  </ItemGroup>
+
   <!-- The generated bindings are produced outside dotnet by scripts/build-windows-bindings.{sh,ps1}.
        Fail early with a clear pointer if generation has not been run yet. -->
   <Target Name="CheckUniffiBindings" BeforeTargets="BeforeBuild">

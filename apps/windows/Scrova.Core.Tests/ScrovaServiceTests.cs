@@ -87,7 +87,7 @@ public sealed class ScrovaServiceTests : IDisposable
         await service.StartSignInAsync();
 
         Assert.IsType<AccountState.SignedOut>(service.Account);
-        Assert.Equal(LastfmCredentials.MissingCredentialsNotice, service.AccountNotice);
+        Assert.Equal(LastfmCredentials.MissingCredentialsNotice, service.AccountNotice?.Text);
         Assert.Equal(0, fake.BeginAuthorizationCalls);
     }
 
@@ -129,7 +129,7 @@ public sealed class ScrovaServiceTests : IDisposable
         Assert.IsType<AccountState.SignedOut>(service.Account);
         Assert.Null(store.Load());
         Assert.Null(fake.SessionKey);
-        Assert.Contains("Sign in again", service.AccountNotice);
+        Assert.Contains("Sign in again", service.AccountNotice?.Text);
     }
 
     [Fact]
@@ -144,6 +144,40 @@ public sealed class ScrovaServiceTests : IDisposable
         sending.SetResult(new FlushReport(1, 0, 0, 0, 0));
 
         await flush.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task SendingToListenBrainzKeepsTheExpiredLastfmNotice()
+    {
+        var fake = new FakeScrova { OnFlush = () => throw new ScrovaException.SessionInvalid() };
+        using var service = TestService.Create(
+            fake,
+            new InMemorySessionStore(new LastfmSession("alice", "sk"), new ListenBrainzSession("carol", "lb-token")));
+        await service.FlushAsync();
+        Assert.Equal(AccountNoticeKind.Lastfm, service.AccountNotice?.Kind);
+
+        fake.OnFlush = null;
+        Assert.NotNull(await service.FlushAsync());
+
+        Assert.Equal(AccountNoticeKind.Lastfm, service.AccountNotice?.Kind);
+
+        fake.CompleteResults.Enqueue(() => new LastfmAccount("alice", "sk-new", false));
+        await service.StartSignInAsync();
+        Assert.Null(service.AccountNotice);
+    }
+
+    [Fact]
+    public async Task ASuccessfulSendClearsTheNoticeOfAFailedOne()
+    {
+        var fake = new FakeScrova { OnFlush = () => throw new ScrovaException.Network("offline") };
+        using var service = TestService.Create(fake, new InMemorySessionStore(new LastfmSession("alice", "sk")));
+        await service.FlushAsync();
+        Assert.Equal(AccountNoticeKind.Sending, service.AccountNotice?.Kind);
+
+        fake.OnFlush = null;
+        await service.FlushAsync();
+
+        Assert.Null(service.AccountNotice);
     }
 
     [Fact]
@@ -251,7 +285,7 @@ public sealed class ScrovaServiceTests : IDisposable
         await service.StartSignInAsync();
 
         Assert.IsType<AccountState.SignedOut>(service.Account);
-        Assert.Equal("Last.fm did not return an approval page.", service.AccountNotice);
+        Assert.Equal("Last.fm did not return an approval page.", service.AccountNotice?.Text);
         Assert.Empty(opened);
 
         await service.StartSignInAsync();
@@ -470,7 +504,7 @@ public sealed class ScrovaServiceTests : IDisposable
         Assert.IsType<AccountState.SignedOut>(service.Account);
         Assert.Equal(
             "ListenBrainz rejected your token. Paste a new one in Settings.",
-            service.AccountNotice);
+            service.AccountNotice?.Text);
     }
 
     [Fact]
@@ -511,7 +545,7 @@ public sealed class ScrovaServiceTests : IDisposable
 
         await service.StartSignInAsync();
 
-        Assert.Equal("Last.fm is unreachable. Scrobbles stay queued.", service.AccountNotice);
+        Assert.Equal("Last.fm is unreachable. Scrobbles stay queued.", service.AccountNotice?.Text);
     }
 
     [Fact]
@@ -611,7 +645,7 @@ public sealed class ScrovaServiceTests : IDisposable
 
         Assert.IsType<AccountState.SignedOut>(service.Account);
         Assert.Null(fake.SessionKey);
-        Assert.StartsWith("The saved sign-in could not be removed.", service.AccountNotice);
+        Assert.StartsWith("The saved sign-in could not be removed.", service.AccountNotice?.Text);
     }
 
     [Fact]
@@ -628,7 +662,7 @@ public sealed class ScrovaServiceTests : IDisposable
 
         Assert.Null(service.ListenBrainzUsername);
         Assert.Null(fake.ListenBrainzToken);
-        Assert.StartsWith("The saved sign-in could not be removed.", service.AccountNotice);
+        Assert.StartsWith("The saved sign-in could not be removed.", service.AccountNotice?.Text);
     }
 
     [Fact]
@@ -641,7 +675,7 @@ public sealed class ScrovaServiceTests : IDisposable
         await service.FlushAsync();
 
         Assert.IsType<AccountState.SignedOut>(service.Account);
-        Assert.Contains("Sign in again", service.AccountNotice);
+        Assert.Contains("Sign in again", service.AccountNotice?.Text);
     }
 
     [Fact]
@@ -658,6 +692,6 @@ public sealed class ScrovaServiceTests : IDisposable
         // Raising the change lets Settings put its controls back.
         Assert.Equal(1, raised);
         Assert.Equal(ScrobbleTiming.LastfmDefault, service.ScrobbleRules);
-        Assert.Equal("The change could not be saved on this device.", service.AccountNotice);
+        Assert.Equal("The change could not be saved on this device.", service.AccountNotice?.Text);
     }
 }
