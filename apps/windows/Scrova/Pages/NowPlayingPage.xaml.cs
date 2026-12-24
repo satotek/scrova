@@ -26,6 +26,7 @@ public sealed partial class NowPlayingPage : Page
     private AppServices? _services;
     private Action<AppSection>? _navigate;
     private double? _scrobbleFraction;
+    private long? _lastScrobbledRevision;
 
     public NowPlayingPage()
     {
@@ -36,10 +37,14 @@ public sealed partial class NowPlayingPage : Page
         AutomationProperties.SetName(PlaybackProgress, Localized.Get("ScrobbleProgress"));
         AutomationProperties.SetHelpText(LastScrobbledCard, Localized.Get("ShowsHistory"));
 
-        // Keeps "3m ago" true while nothing plays; playback refreshes it every second.
+        // Keeps "3m ago" true while the page stays open.
         _ageTimer = DispatcherQueue.CreateTimer();
         _ageTimer.Interval = TimeSpan.FromMinutes(1);
-        _ageTimer.Tick += (_, _) => RenderLastScrobbled();
+        _ageTimer.Tick += (_, _) =>
+        {
+            LastScrobbledRow.Row?.RefreshAge(DateTimeOffset.Now);
+            NameLastScrobbledCard();
+        };
     }
 
     private ScrovaService? Scrobbler => _services?.Scrobbler;
@@ -50,6 +55,7 @@ public sealed partial class NowPlayingPage : Page
         (_services, _navigate) = (PageContext)e.Parameter;
         _services.PlaybackChanged += RenderPlayback;
         _services.ScrobblerChanged += RenderScrobbler;
+        _lastScrobbledRevision = null;
         _ageTimer.Start();
         RenderPlayback();
         RenderScrobbler();
@@ -152,7 +158,11 @@ public sealed partial class NowPlayingPage : Page
         RenderScrobbleProgress();
         RenderNotice();
         RenderFailed();
-        RenderLastScrobbled();
+        if (Scrobbler?.HistoryRevision is var revision && revision != _lastScrobbledRevision)
+        {
+            _lastScrobbledRevision = revision;
+            _ = RenderLastScrobbledAsync();
+        }
     }
 
     private void RenderNotice()
@@ -186,28 +196,42 @@ public sealed partial class NowPlayingPage : Page
         FailedBar.IsOpen = failed > 0;
     }
 
-    private void RenderLastScrobbled()
+    private async Task RenderLastScrobbledAsync()
     {
         var record = Scrobbler?.LastScrobble;
-        LastScrobbledCard.Visibility = VisibleWhen(record is not null);
-        if (record is null || _services is null)
+        if (record is null || _services is not { } services)
         {
+            LastScrobbledCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var scrobble = await Task.Run(() => ScrobbleWithCover.Find(record, services));
+        if (record != Scrobbler?.LastScrobble)
+        {
+            // A newer scrobble arrived meanwhile and is rendered by its own call.
             return;
         }
 
         var now = DateTimeOffset.Now;
         if (LastScrobbledRow.Row is { } row && row.Id == record.Id)
         {
-            row.Update(record, _services, now);
+            row.Update(scrobble, now);
         }
         else
         {
-            LastScrobbledRow.Row = new ScrobbleRow(record, _services, now);
+            LastScrobbledRow.Row = new ScrobbleRow(scrobble, now);
         }
 
-        AutomationProperties.SetName(
-            LastScrobbledCard,
-            Localized.Format("LastScrobbledRow", LastScrobbledRow.Row!));
+        NameLastScrobbledCard();
+        LastScrobbledCard.Visibility = Visibility.Visible;
+    }
+
+    private void NameLastScrobbledCard()
+    {
+        if (LastScrobbledRow.Row is { } row)
+        {
+            AutomationProperties.SetName(LastScrobbledCard, Localized.Format("LastScrobbledRow", row));
+        }
     }
 
     private void OnOpenSettingsClick(object sender, RoutedEventArgs e) => _navigate?.Invoke(AppSection.Settings);

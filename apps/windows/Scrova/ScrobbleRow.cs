@@ -4,6 +4,14 @@ using uniffi.scrova_ffi;
 
 namespace Scrova;
 
+/// <summary>A scrobble with its cached cover, or null when the cover was never seen.</summary>
+internal sealed record ScrobbleWithCover(ScrobbleRecord Record, string? ArtworkPath)
+{
+    /// <summary>Hashes a file name and checks the disk, so call it off the UI thread.</summary>
+    public static ScrobbleWithCover Find(ScrobbleRecord record, AppServices services) =>
+        new(record, services.FindArtwork(record.Track));
+}
+
 /// <summary>One scrobble as the lists show it.</summary>
 /// <remarks>
 /// Updated in place when its status or age changes, so a list keeps its scroll position and
@@ -12,14 +20,14 @@ namespace Scrova;
 public sealed partial class ScrobbleRow : INotifyPropertyChanged
 {
     private static readonly PropertyChangedEventArgs AllProperties = new(null);
+    private static readonly PropertyChangedEventArgs TimeTextOnly = new(nameof(TimeText));
 
     private ScrobbleRecord _record;
 
-    internal ScrobbleRow(ScrobbleRecord record, AppServices services, DateTimeOffset now)
+    internal ScrobbleRow(ScrobbleWithCover scrobble, DateTimeOffset now)
     {
-        _record = record;
-        TimeText = DescribeTime(record.StartedAt, now);
-        ArtworkPath = services.FindArtwork(record.Track);
+        (_record, ArtworkPath) = scrobble;
+        TimeText = DescribeTime(_record.StartedAt, now);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -58,20 +66,28 @@ public sealed partial class ScrobbleRow : INotifyPropertyChanged
     /// <summary>List items use this as their accessible name.</summary>
     public override string ToString() => $"{Title}, {Artist}, {StatusText}, {TimeText}";
 
-    internal void Update(ScrobbleRecord record, AppServices services, DateTimeOffset now)
+    internal void Update(ScrobbleWithCover scrobble, DateTimeOffset now)
     {
-        var timeText = DescribeTime(record.StartedAt, now);
-        // A cover can be saved after its row appeared, but one that is there does not go away.
-        var artworkPath = ArtworkPath ?? services.FindArtwork(record.Track);
-        if (record == _record && timeText == TimeText && artworkPath == ArtworkPath)
+        var timeText = DescribeTime(scrobble.Record.StartedAt, now);
+        if (scrobble.Record == _record && scrobble.ArtworkPath == ArtworkPath && timeText == TimeText)
         {
             return;
         }
 
-        _record = record;
+        (_record, ArtworkPath) = scrobble;
         TimeText = timeText;
-        ArtworkPath = artworkPath;
         PropertyChanged?.Invoke(this, AllProperties);
+    }
+
+    /// <summary>Recomputes only the age, which changes without the scrobble changing.</summary>
+    internal void RefreshAge(DateTimeOffset now)
+    {
+        var timeText = DescribeTime(_record.StartedAt, now);
+        if (timeText != TimeText)
+        {
+            TimeText = timeText;
+            PropertyChanged?.Invoke(this, TimeTextOnly);
+        }
     }
 
     private static string DescribeTime(DateTime startedAtUtc, DateTimeOffset now)

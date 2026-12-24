@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using uniffi.scrova_ffi;
 
 namespace Scrova;
 
@@ -7,37 +6,46 @@ namespace Scrova;
 public sealed partial class ScrobbleRows : ObservableCollection<ScrobbleRow>
 {
     /// <summary>
-    /// Makes the rows match <paramref name="records"/> while keeping the row objects of
+    /// Makes the rows match <paramref name="scrobbles"/> while keeping the row objects of
     /// scrobbles that are still listed.
     /// </summary>
-    internal void Sync(IReadOnlyList<ScrobbleRecord> records, AppServices services)
+    internal void Sync(IReadOnlyList<ScrobbleWithCover> scrobbles)
     {
         var now = DateTimeOffset.Now;
-        for (var index = 0; index < records.Count; index++)
+        for (var index = 0; index < scrobbles.Count; index++)
         {
-            var record = records[index];
-            if (index < Count && this[index].Id == record.Id)
+            var scrobble = scrobbles[index];
+            if (index < Count && this[index].Id == scrobble.Record.Id)
             {
-                this[index].Update(record, services, now);
+                this[index].Update(scrobble, now);
             }
             else
             {
-                Insert(index, new ScrobbleRow(record, services, now));
+                Insert(index, new ScrobbleRow(scrobble, now));
             }
         }
 
-        while (Count > records.Count)
+        while (Count > scrobbles.Count)
         {
             RemoveAt(Count - 1);
         }
     }
 
-    internal void Append(IEnumerable<ScrobbleRecord> records, AppServices services)
+    internal void Append(IEnumerable<ScrobbleWithCover> scrobbles)
     {
         var now = DateTimeOffset.Now;
-        foreach (var record in records)
+        foreach (var scrobble in scrobbles)
         {
-            Add(new ScrobbleRow(record, services, now));
+            Add(new ScrobbleRow(scrobble, now));
+        }
+    }
+
+    internal void RefreshAges()
+    {
+        var now = DateTimeOffset.Now;
+        foreach (var row in this)
+        {
+            row.RefreshAge(now);
         }
     }
 }

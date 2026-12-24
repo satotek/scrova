@@ -30,7 +30,7 @@ public sealed partial class HistoryPage : Page
         // Keeps "3m ago" true while the page stays open.
         _ageTimer = DispatcherQueue.CreateTimer();
         _ageTimer.Interval = TimeSpan.FromMinutes(1);
-        _ageTimer.Tick += (_, _) => _ = ReloadAsync();
+        _ageTimer.Tick += (_, _) => _rows.RefreshAges();
     }
 
     private ScrovaService? Scrobbler => _services?.Scrobbler;
@@ -123,14 +123,18 @@ public sealed partial class HistoryPage : Page
         _isLoading = true;
         try
         {
-            var page = await Task.Run(() => scrobbler.ScrobbleHistory(limit, before));
+            var (page, scrobbles) = await Task.Run(() =>
+            {
+                var read = scrobbler.ScrobbleHistory(limit, before);
+                return (read, read.Items.Select(record => ScrobbleWithCover.Find(record, services)).ToList());
+            });
             if (before is null)
             {
-                _rows.Sync(page.Items, services);
+                _rows.Sync(scrobbles);
             }
             else
             {
-                _rows.Append(page.Items, services);
+                _rows.Append(scrobbles);
             }
 
             _next = page.Next;
