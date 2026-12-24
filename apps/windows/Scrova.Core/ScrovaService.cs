@@ -223,7 +223,18 @@ public sealed class ScrovaService : IDisposable
                 return;
             }
 
-            _scrobbleSettingsStore.Save(value);
+            try
+            {
+                _scrobbleSettingsStore.Save(value);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Keeping the old rules avoids a timing that silently reverts at the next start.
+                AppLog.Error("scrobble-rules.save", ex);
+                SetNotice(CoreText.Get(CoreText.SettingsNotSaved));
+                NotifyStateChanged();
+                return;
+            }
 
             SessionProgress? progress = null;
             bool hasSession;
@@ -587,12 +598,13 @@ public sealed class ScrovaService : IDisposable
         {
             _approvalCts?.Cancel();
             _approvalCts = null;
-            _sessionStore.Clear();
+            // The core stops sending first: a file that cannot be deleted must not keep it signed in.
             _scrova.SetSessionKey(null);
-            lock (_stateLock)
+            SetAccount(new AccountState.SignedOut());
+            SetNotice(null);
+            if (!TryClearStored("lastfm.clear-session", _sessionStore.Clear))
             {
-                _account = new AccountState.SignedOut();
-                _accountNotice = null;
+                SetNotice(CoreText.Get(CoreText.CredentialsNotRemoved));
             }
         }
         finally
@@ -685,12 +697,16 @@ public sealed class ScrovaService : IDisposable
                 return;
             }
 
-            _sessionStore.ClearListenBrainz();
             _scrova.SetListenbrainzToken(null);
+            var cleared = TryClearStored("listenbrainz.clear-token", _sessionStore.ClearListenBrainz);
             lock (_stateLock)
             {
                 _listenBrainzUsername = null;
-                if (string.Equals(_accountNotice, CoreText.Get(CoreText.ListenBrainzTokenRejected), StringComparison.Ordinal))
+                if (!cleared)
+                {
+                    _accountNotice = CoreText.Get(CoreText.CredentialsNotRemoved);
+                }
+                else if (string.Equals(_accountNotice, CoreText.Get(CoreText.ListenBrainzTokenRejected), StringComparison.Ordinal))
                 {
                     _accountNotice = null;
                 }
@@ -893,8 +909,8 @@ public sealed class ScrovaService : IDisposable
         {
             _approvalCts?.Cancel();
             _approvalCts = null;
-            _sessionStore.Clear();
             _scrova.SetSessionKey(null);
+            TryClearStored("lastfm.clear-session", _sessionStore.Clear);
             lock (_stateLock)
             {
                 _account = new AccountState.SignedOut();
@@ -919,8 +935,8 @@ public sealed class ScrovaService : IDisposable
                 return;
             }
 
-            _sessionStore.ClearListenBrainz();
             _scrova.SetListenbrainzToken(null);
+            TryClearStored("listenbrainz.clear-token", _sessionStore.ClearListenBrainz);
             lock (_stateLock)
             {
                 _listenBrainzUsername = null;
@@ -940,6 +956,20 @@ public sealed class ScrovaService : IDisposable
         if (e.IsAvailable && !_disposed && CanSendScrobbles && PendingCount > 0)
         {
             _ = FlushAsync();
+        }
+    }
+
+    private static bool TryClearStored(string operation, Action clear)
+    {
+        try
+        {
+            clear();
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppLog.Error(operation, ex);
+            return false;
         }
     }
 

@@ -258,6 +258,12 @@
   <data name="CoreListenBrainzError" xml:space="preserve">
     <value>ListenBrainz error {0}: {1}</value>
   </data>
+  <data name="CoreSettingsNotSaved" xml:space="preserve">
+    <value>The change could not be saved on this device.</value>
+  </data>
+  <data name="CoreCredentialsNotRemoved" xml:space="preserve">
+    <value>The saved sign-in could not be removed. Scrova may connect again the next time it starts.</value>
+  </data>
   <data name="CoreScrobbled" xml:space="preserve">
     <value>Scrobbled</value>
   </data>

@@ -258,6 +258,12 @@
   <data name="CoreListenBrainzError" xml:space="preserve">
     <value>ListenBrainzのエラー {0}: {1}</value>
   </data>
+  <data name="CoreSettingsNotSaved" xml:space="preserve">
+    <value>変更をこのデバイスに保存できませんでした。</value>
+  </data>
+  <data name="CoreCredentialsNotRemoved" xml:space="preserve">
+    <value>保存された認証情報を削除できませんでした。次回の起動時に再び接続されることがあります。</value>
+  </data>
   <data name="CoreScrobbled" xml:space="preserve">
     <value>Scrobble済み</value>
   </data>

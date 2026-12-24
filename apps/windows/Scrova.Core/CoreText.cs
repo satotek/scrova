@@ -21,6 +21,8 @@ public static class CoreText
     internal const string NotConnected = "CoreNotConnected";
     internal const string ListenBrainzTokenRejected = "CoreListenBrainzTokenRejected";
     internal const string ListenBrainzError = "CoreListenBrainzError";
+    internal const string SettingsNotSaved = "CoreSettingsNotSaved";
+    internal const string CredentialsNotRemoved = "CoreCredentialsNotRemoved";
     internal const string Scrobbled = "CoreScrobbled";
     internal const string ScrobblesIn = "CoreScrobblesIn";
     internal const string TooShort = "CoreTooShort";
@@ -39,6 +41,8 @@ public static class CoreText
         [NotConnected] = "Connect Last.fm or ListenBrainz to send scrobbles.",
         [ListenBrainzTokenRejected] = "ListenBrainz rejected your token. Paste a new one in Settings.",
         [ListenBrainzError] = "ListenBrainz error {0}: {1}",
+        [SettingsNotSaved] = "The change could not be saved on this device.",
+        [CredentialsNotRemoved] = "The saved sign-in could not be removed. Scrova may connect again the next time it starts.",
         [Scrobbled] = "Scrobbled",
         [ScrobblesIn] = "Scrobbles in {0}",
         [TooShort] = "Too short to scrobble",

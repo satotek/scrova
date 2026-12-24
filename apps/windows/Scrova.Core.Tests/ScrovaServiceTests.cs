@@ -639,6 +639,83 @@ public sealed class ScrovaServiceTests : IDisposable
         Assert.Equal(new ScrobbleRules(90, false), service.ScrobbleRules);
     }
 
+    [Fact]
+    public void SignOutWorksWhenTheSavedSessionCannotBeDeleted()
+    {
+        var fake = new FakeScrova();
+        var store = new InMemorySessionStore(new LastfmSession("alice", "sk")) { ClearFailure = new IOException("in use") };
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"));
+
+        service.SignOut();
+
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+        Assert.Null(fake.SessionKey);
+        Assert.StartsWith("The saved sign-in could not be removed.", service.AccountNotice);
+    }
+
+    [Fact]
+    public void DisconnectListenBrainzWorksWhenTheSavedTokenCannotBeDeleted()
+    {
+        var fake = new FakeScrova();
+        var store = new InMemorySessionStore(initialListenBrainz: new ListenBrainzSession("carol", "lb-token"))
+        {
+            ClearFailure = new UnauthorizedAccessException("denied"),
+        };
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
+
+        service.DisconnectListenBrainz();
+
+        Assert.Null(service.ListenBrainzUsername);
+        Assert.Null(fake.ListenBrainzToken);
+        Assert.StartsWith("The saved sign-in could not be removed.", service.AccountNotice);
+    }
+
+    [Fact]
+    public async Task ExpiredSessionSignsOutWhenTheSavedSessionCannotBeDeleted()
+    {
+        var fake = new FakeScrova { OnFlush = () => throw new ScrovaException.SessionInvalid() };
+        var store = new InMemorySessionStore(new LastfmSession("alice", "sk")) { ClearFailure = new IOException("in use") };
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"));
+
+        await service.FlushAsync();
+
+        Assert.IsType<AccountState.SignedOut>(service.Account);
+        Assert.Contains("Sign in again", service.AccountNotice);
+    }
+
+    [Fact]
+    public void RulesThatCannotBeSavedAreNotApplied()
+    {
+        var fake = new FakeScrova();
+        var settings = new InMemoryScrobbleSettingsStore { SaveFailure = new IOException("disk full") };
+        using var service = new ScrovaService(
+            fake,
+            new InMemorySessionStore(),
+            settings,
+            LastfmCredentials.Empty);
+        var raised = 0;
+        service.StateChanged += (_, _) => raised++;
+
+        service.ScrobbleRules = new ScrobbleRules(80, false);
+
+        // Raising the change lets Settings put its controls back.
+        Assert.Equal(1, raised);
+        Assert.Equal(ScrobbleTiming.LastfmDefault, service.ScrobbleRules);
+        Assert.Equal("The change could not be saved on this device.", service.AccountNotice);
+    }
+
     private sealed class FakeScrova : IScrova
     {
         public string? SessionKey { get; private set; }

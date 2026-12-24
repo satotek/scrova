@@ -16,6 +16,9 @@ internal sealed class InMemorySessionStore : ISessionStore
         _listenBrainz = initialListenBrainz;
     }
 
+    /// <summary>Thrown when a saved account is removed, like a locked file.</summary>
+    public Exception? ClearFailure { get; init; }
+
     public LastfmSession? Load()
     {
         lock (_sync)
@@ -35,6 +38,7 @@ internal sealed class InMemorySessionStore : ISessionStore
 
     public void Clear()
     {
+        ThrowIfSet(ClearFailure);
         lock (_sync)
         {
             _session = null;
@@ -60,9 +64,18 @@ internal sealed class InMemorySessionStore : ISessionStore
 
     public void ClearListenBrainz()
     {
+        ThrowIfSet(ClearFailure);
         lock (_sync)
         {
             _listenBrainz = null;
+        }
+    }
+
+    private static void ThrowIfSet(Exception? failure)
+    {
+        if (failure is not null)
+        {
+            throw failure;
         }
     }
 }
@@ -77,6 +90,9 @@ internal sealed class InMemoryScrobbleSettingsStore : IScrobbleSettingsStore
         _rules = initial ?? ScrobbleTiming.LastfmDefault;
     }
 
+    /// <summary>Thrown by <see cref="Save"/>, like a full disk.</summary>
+    public Exception? SaveFailure { get; init; }
+
     public ScrobbleRules Load()
     {
         lock (_sync)
@@ -88,6 +104,11 @@ internal sealed class InMemoryScrobbleSettingsStore : IScrobbleSettingsStore
     public void Save(ScrobbleRules rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
+        if (SaveFailure is not null)
+        {
+            throw SaveFailure;
+        }
+
         lock (_sync)
         {
             _rules = rules;
