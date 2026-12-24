@@ -144,8 +144,7 @@
                 <InfoBar
                     x:Name="FailedBar"
                     IsClosable="False"
-                    IsOpen="False"
-                    Severity="Error">
+                    IsOpen="False">
                     <InfoBar.ActionButton>
                         <Button x:Name="RetryFailedButton" Click="OnRetryFailedClick" />
                     </InfoBar.ActionButton>

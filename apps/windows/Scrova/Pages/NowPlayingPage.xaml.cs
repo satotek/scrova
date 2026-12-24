@@ -10,6 +10,7 @@ using Scrova.Playback;
 using uniffi.scrova_core;
 using Windows.Storage.Streams;
 using Windows.UI;
+using static Scrova.XamlHelpers;
 
 namespace Scrova.Pages;
 
@@ -180,20 +181,22 @@ public sealed partial class NowPlayingPage : Page
         };
 
         NoticeBar.Title = title;
-        NoticeBar.Message = message ?? "";
-        NoticeBar.Severity = severity;
         NoticeSettingsButton.Visibility = VisibleWhen(offersSettings);
-        NoticeBar.IsOpen = !string.IsNullOrWhiteSpace(message);
+        NoticeBar.Show(message, severity);
     }
 
     private void RenderFailed()
     {
         var failed = Scrobbler?.FailedCount ?? 0;
-        FailedBar.Message = failed == 1
-            ? Localized.Get("FailedOne")
-            : Localized.Format("FailedMany", failed);
         RetryFailedButton.IsEnabled = Scrobbler is { IsSending: false };
-        FailedBar.IsOpen = failed > 0;
+        FailedBar.Show(
+            failed switch
+            {
+                0 => null,
+                1 => Localized.Get("FailedOne"),
+                _ => Localized.Format("FailedMany", failed),
+            },
+            InfoBarSeverity.Error);
     }
 
     private async Task RenderLastScrobbledAsync()
@@ -316,7 +319,4 @@ public sealed partial class NowPlayingPage : Page
         TintMiddle.Color = middle;
         TintBottom.Color = edge;
     }
-
-    private static Visibility VisibleWhen(bool condition) =>
-        condition ? Visibility.Visible : Visibility.Collapsed;
 }

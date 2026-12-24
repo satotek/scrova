@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Scrova.Core;
 using uniffi.scrova_ffi;
+using static Scrova.XamlHelpers;
 
 namespace Scrova.Pages;
 
@@ -61,7 +62,8 @@ public sealed partial class HistoryPage : Page
 
         if (Scrobbler is not { } scrobbler)
         {
-            ShowError(_services?.SetupFailure);
+            ErrorBar.Show(_services?.SetupFailure, InfoBarSeverity.Error);
+            RenderContentState();
         }
         else if (scrobbler.HistoryRevision is var revision && revision != _loadedRevision)
         {
@@ -138,17 +140,19 @@ public sealed partial class HistoryPage : Page
             }
 
             _next = page.Next;
-            ShowError(null);
+            ErrorBar.Show(null, InfoBarSeverity.Error);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppLog.Error("history.load", ex);
-            ShowError(Localized.Get("HistoryLoadFailed"));
+            ErrorBar.Show(Localized.Get("HistoryLoadFailed"), InfoBarSeverity.Error);
         }
         finally
         {
             _isLoading = false;
         }
+
+        RenderContentState();
     }
 
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -180,18 +184,16 @@ public sealed partial class HistoryPage : Page
         }
     }
 
-    private void ShowError(string? message)
+    /// <summary>
+    /// Replaces the list and its queue card with the empty state when there is no history. An
+    /// error keeps them, because the history may not be empty at all.
+    /// </summary>
+    private void RenderContentState()
     {
-        ErrorBar.Message = message ?? "";
-        ErrorBar.IsOpen = !string.IsNullOrWhiteSpace(message);
-
         var isEmpty = _rows.Count == 0 && !ErrorBar.IsOpen;
         EmptyState.Visibility = VisibleWhen(isEmpty);
         QueueCard.Visibility = VisibleWhen(!isEmpty);
     }
-
-    private static Visibility VisibleWhen(bool condition) =>
-        condition ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnSendNowClick(object sender, RoutedEventArgs e) =>
         _ = Scrobbler?.FlushAsync();

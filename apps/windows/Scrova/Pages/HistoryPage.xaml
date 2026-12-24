@@ -42,8 +42,7 @@
                     <InfoBar
                         x:Name="ErrorBar"
                         IsClosable="False"
-                        IsOpen="False"
-                        Severity="Error" />
+                        IsOpen="False" />
                 </StackPanel>
             </ListView.Header>
             <ListView.ItemContainerStyle>

@@ -7,6 +7,7 @@ using Scrova.Core;
 using uniffi.scrova_core;
 using uniffi.scrova_ffi;
 using Windows.System;
+using static Scrova.XamlHelpers;
 
 namespace Scrova.Pages;
 
@@ -80,9 +81,7 @@ public sealed partial class SettingsPage : Page
             _ => (null, InfoBarSeverity.Informational),
         };
 
-        AccountNoticeBar.Severity = severity;
-        AccountNoticeBar.Message = message ?? "";
-        AccountNoticeBar.IsOpen = !string.IsNullOrWhiteSpace(message);
+        AccountNoticeBar.Show(message, severity);
     }
 
     private void RenderLastfm()
@@ -168,9 +167,6 @@ public sealed partial class SettingsPage : Page
         var app = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "—";
         AboutCard.Description = Localized.Format("AboutVersion", app, core);
     }
-
-    private static Visibility VisibleWhen(bool condition) =>
-        condition ? Visibility.Visible : Visibility.Collapsed;
 
     // ---- Last.fm ----
 
@@ -293,13 +289,12 @@ public sealed partial class SettingsPage : Page
         try
         {
             StartupRegistration.SetEnabled(StartupToggle.IsOn);
-            StartupNoticeBar.IsOpen = false;
+            StartupNoticeBar.Show(null, InfoBarSeverity.Error);
         }
         catch (Exception ex)
         {
             AppLog.Error("startup.set", ex);
-            StartupNoticeBar.Message = Localized.Get("StartupFailed");
-            StartupNoticeBar.IsOpen = true;
+            StartupNoticeBar.Show(Localized.Get("StartupFailed"), InfoBarSeverity.Error);
             RefreshStartupToggle();
         }
     }

@@ -166,8 +166,7 @@
             <InfoBar
                 x:Name="StartupNoticeBar"
                 IsClosable="False"
-                IsOpen="False"
-                Severity="Error" />
+                IsOpen="False" />
 
             <controls:SettingsCard x:Name="AboutCard" x:Uid="AboutCard">
                 <controls:SettingsCard.HeaderIcon>
