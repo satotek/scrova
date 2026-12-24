@@ -11,7 +11,7 @@ Rust コア（`scrova-ffi`）へ繋いで Last.fm へ Scrobble します。
   - `ScrovaService`: 再生スナップショットの投入、Now Playing 更新、Last.fm Desktop 認証のポーリング、
     Scrobble 直後・5 分周期・ネットワーク復帰時の `flush`、失敗分リトライ（`retry_failed`）を束ねる
   - `DpapiSessionStore`: Session Key を `ProtectedData`（`DataProtectionScope.CurrentUser`）で暗号化して
-    `%LOCALAPPDATA%\Scrova\lastfm-session.bin` に保存（テストでは `InMemorySessionStore` に差し替え）
+    `%LOCALAPPDATA%\Scrova\lastfm-session.bin` に保存（テストではメモリ上の実装に差し替え）
   - SQLite キューは `%LOCALAPPDATA%\Scrova\scrova.sqlite` に保存
   - `StartupRegistration`: アンパッケージ向けに `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` へ
     `--minimized` 付きで登録・解除

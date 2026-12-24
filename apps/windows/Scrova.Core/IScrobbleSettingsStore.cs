@@ -26,34 +26,3 @@ public interface IScrobbleSettingsStore
 
     void Save(ScrobbleRules rules);
 }
-
-/// <summary>
-/// In-memory settings store for unit tests and non-Windows environments.
-/// </summary>
-public sealed class InMemoryScrobbleSettingsStore : IScrobbleSettingsStore
-{
-    private readonly object _sync = new();
-    private ScrobbleRules _rules;
-
-    public InMemoryScrobbleSettingsStore(ScrobbleRules? initial = null)
-    {
-        _rules = initial ?? ScrobbleTiming.LastfmDefault;
-    }
-
-    public ScrobbleRules Load()
-    {
-        lock (_sync)
-        {
-            return _rules;
-        }
-    }
-
-    public void Save(ScrobbleRules rules)
-    {
-        ArgumentNullException.ThrowIfNull(rules);
-        lock (_sync)
-        {
-            _rules = rules;
-        }
-    }
-}
