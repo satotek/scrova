@@ -54,8 +54,8 @@
   <data name="PausedStatus" xml:space="preserve">
     <value>一時停止中 · {0}</value>
   </data>
-  <data name="ScrobbleProgress" xml:space="preserve">
-    <value>Scrobbleの進行状況</value>
+  <data name="PlaybackPosition" xml:space="preserve">
+    <value>再生位置</value>
   </data>
   <data name="ApprovalTitle" xml:space="preserve">
     <value>Last.fmでScrovaを承認してください</value>

@@ -32,7 +32,7 @@ public sealed partial class NowPlayingPage : Page
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
-        AutomationProperties.SetName(PlaybackProgress, Localized.Get("ScrobbleProgress"));
+        AutomationProperties.SetName(PlaybackProgress, Localized.Get("PlaybackPosition"));
         AutomationProperties.SetHelpText(LastScrobbledCard, Localized.Get("ShowsHistory"));
 
         // Keeps "3m ago" true while the page stays open.
@@ -107,10 +107,12 @@ public sealed partial class NowPlayingPage : Page
         PlaybackProgress.Value = playback is { Position: { } at, Duration: { } length } && length > TimeSpan.Zero
             ? Math.Clamp(at / length * 100, 0, 100)
             : 0;
-
-        RenderScrobbleProgress();
     }
 
+    /// <summary>
+    /// Depends only on the core, which reports a change for every playback snapshot, so it is
+    /// rendered with the rest of the core's state and not again with the snapshot.
+    /// </summary>
     private void RenderScrobbleProgress()
     {
         var progress = Scrobbler?.CurrentProgress;
@@ -119,12 +121,12 @@ public sealed partial class NowPlayingPage : Page
         PlaceScrobbleTick();
 
         StatusPill.Visibility = VisibleWhen(reading is not null);
-        if (reading is null)
+        if (progress is null || reading is null)
         {
             return;
         }
 
-        var isPaused = _services?.Playback.State != PlaybackState.Playing;
+        var isPaused = progress.State != PlaybackState.Playing;
         var (glyph, text, isCounting) = reading switch
         {
             { Scrobbled: true } => ("\uE73E", reading.StatusText, true),

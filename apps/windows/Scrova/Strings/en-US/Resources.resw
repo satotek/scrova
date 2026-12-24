@@ -54,8 +54,8 @@
   <data name="PausedStatus" xml:space="preserve">
     <value>Paused · {0}</value>
   </data>
-  <data name="ScrobbleProgress" xml:space="preserve">
-    <value>Scrobble progress</value>
+  <data name="PlaybackPosition" xml:space="preserve">
+    <value>Playback position</value>
   </data>
   <data name="ApprovalTitle" xml:space="preserve">
     <value>Approve Scrova on Last.fm</value>
