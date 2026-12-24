@@ -1,28 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Window
-    x:Class="Scrova.SettingsWindow"
+<Page
+    x:Class="Scrova.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Settings">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <Window.SystemBackdrop>
-        <MicaBackdrop />
-    </Window.SystemBackdrop>
-
-    <Grid Padding="24" RowSpacing="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-
-        <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="Settings" />
-
+    <Grid>
         <ScrollViewer
-            Grid.Row="1"
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="20">
+            <StackPanel Padding="16,12,16,24" Spacing="20">
 
                 <!-- Last.fm Account -->
                 <StackPanel Spacing="8">
@@ -312,14 +298,5 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
-
-        <Button
-            x:Name="CloseButton"
-            Grid.Row="2"
-            MinWidth="96"
-            HorizontalAlignment="Right"
-            Click="OnCloseClick"
-            Content="Close"
-            Style="{StaticResource AccentButtonStyle}" />
     </Grid>
-</Window>
+</Page>

@@ -1,59 +1,56 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using Scrova.Core;
 using uniffi.scrova_core;
 
-namespace Scrova;
+namespace Scrova.Pages;
 
-/// <summary>Settings window for Last.fm sign-in, send queue controls, scrobble timing, and startup registration.</summary>
-public sealed partial class SettingsWindow : Window
+/// <summary>Settings for Last.fm sign-in, send queue controls, scrobble timing, and startup registration.</summary>
+public sealed partial class SettingsPage : Page
 {
     // Mirrors the Apple settings choices (ScrobbleTimingSection).
     private static readonly byte[] ScrobblePercentChoices = [50, 60, 70, 80, 90];
 
-    private readonly ScrovaService? _service;
-    private readonly string? _setupFailure;
+    private AppServices? _services;
     private bool _updatingStartupToggle;
     private bool _isConnectingListenBrainz;
     // Starts true so events fired while InitializeComponent populates the controls
     // cannot overwrite the saved rules before Render loads them.
     private bool _updatingScrobbleTiming = true;
 
-    public SettingsWindow(ScrovaService? service, string? setupFailure)
+    public SettingsPage()
     {
-        _service = service;
-        _setupFailure = setupFailure;
-
         InitializeComponent();
-        WindowSizing.Resize(this, 480, 960);
-        TitleBarTheming.Attach(this);
+        NavigationCacheMode = NavigationCacheMode.Required;
+    }
 
-        if (_service is not null)
-        {
-            _service.StateChanged += OnServiceStateChanged;
-        }
+    private ScrovaService? Scrobbler => _services?.Scrobbler;
 
-        Closed += (_, _) =>
-        {
-            if (_service is not null)
-            {
-                _service.StateChanged -= OnServiceStateChanged;
-            }
-        };
-
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        _services = ((PageContext)e.Parameter).Services;
+        _services.ScrobblerChanged += Render;
         RefreshStartupToggle();
         Render();
     }
 
-    private void OnServiceStateChanged(object? sender, EventArgs e) =>
-        DispatcherQueue.TryEnqueue(Render);
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        if (_services is not null)
+        {
+            _services.ScrobblerChanged -= Render;
+        }
+    }
 
     private void Render()
     {
         RefreshScrobbleTiming();
         RefreshListenBrainz();
 
-        if (_service is null)
+        if (Scrobbler is null)
         {
             SignedOutPanel.Visibility = Visibility.Visible;
             AwaitingApprovalPanel.Visibility = Visibility.Collapsed;
@@ -61,17 +58,17 @@ public sealed partial class SettingsWindow : Window
             SignInButton.IsEnabled = false;
             SendNowButton.IsEnabled = false;
             RetryFailedButton.Visibility = Visibility.Collapsed;
-            ShowAccountNotice(_setupFailure, InfoBarSeverity.Error);
+            ShowAccountNotice(_services?.SetupFailure, InfoBarSeverity.Error);
             return;
         }
 
-        switch (_service.Account)
+        switch (Scrobbler.Account)
         {
             case AccountState.SignedOut:
                 SignedOutPanel.Visibility = Visibility.Visible;
                 AwaitingApprovalPanel.Visibility = Visibility.Collapsed;
                 SignedInPanel.Visibility = Visibility.Collapsed;
-                SignInButton.IsEnabled = _service.HasCredentials;
+                SignInButton.IsEnabled = Scrobbler.HasCredentials;
                 break;
 
             case AccountState.AwaitingApproval:
@@ -89,13 +86,13 @@ public sealed partial class SettingsWindow : Window
                 break;
         }
 
-        PendingCountText.Text = $"Waiting to send: {_service.PendingCount}";
-        if (_service.FailedCount > 0)
+        PendingCountText.Text = $"Waiting to send: {Scrobbler.PendingCount}";
+        if (Scrobbler.FailedCount > 0)
         {
-            FailedCountText.Text = $"Failed to send: {_service.FailedCount}";
+            FailedCountText.Text = $"Failed to send: {Scrobbler.FailedCount}";
             FailedCountText.Visibility = Visibility.Visible;
             RetryFailedButton.Visibility = Visibility.Visible;
-            RetryFailedButton.IsEnabled = !_service.IsSending;
+            RetryFailedButton.IsEnabled = !Scrobbler.IsSending;
         }
         else
         {
@@ -103,15 +100,15 @@ public sealed partial class SettingsWindow : Window
             RetryFailedButton.Visibility = Visibility.Collapsed;
         }
 
-        SendNowButton.IsEnabled = _service.CanSendScrobbles
-            && !_service.IsSending
-            && _service.PendingCount > 0;
+        SendNowButton.IsEnabled = Scrobbler.CanSendScrobbles
+            && !Scrobbler.IsSending
+            && Scrobbler.PendingCount > 0;
 
-        if (_service.AccountNotice is not null)
+        if (Scrobbler.AccountNotice is not null)
         {
-            ShowAccountNotice(_service.AccountNotice, InfoBarSeverity.Warning);
+            ShowAccountNotice(Scrobbler.AccountNotice, InfoBarSeverity.Warning);
         }
-        else if (_service.Account is AccountState.SignedOut && !_service.HasCredentials)
+        else if (Scrobbler.Account is AccountState.SignedOut && !Scrobbler.HasCredentials)
         {
             ShowAccountNotice(LastfmCredentials.MissingCredentialsNotice, InfoBarSeverity.Informational);
         }
@@ -137,7 +134,7 @@ public sealed partial class SettingsWindow : Window
 
     private void RefreshListenBrainz()
     {
-        if (_service?.ListenBrainzUsername is { } username)
+        if (Scrobbler?.ListenBrainzUsername is { } username)
         {
             ListenBrainzDisconnectedPanel.Visibility = Visibility.Collapsed;
             ListenBrainzConnectedPanel.Visibility = Visibility.Visible;
@@ -158,7 +155,7 @@ public sealed partial class SettingsWindow : Window
         ListenBrainzConnectProgress.IsActive = connecting;
         ListenBrainzConnectProgress.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
 
-        var editable = _service is not null && !connecting;
+        var editable = Scrobbler is not null && !connecting;
         ListenBrainzTokenBox.IsEnabled = editable;
         ListenBrainzConnectButton.IsEnabled = editable;
         ListenBrainzDisconnectButton.IsEnabled = editable;
@@ -187,7 +184,7 @@ public sealed partial class SettingsWindow : Window
 
     private void RefreshScrobbleTiming()
     {
-        if (_service is null)
+        if (Scrobbler is null)
         {
             ScrobblePercentCombo.IsEnabled = false;
             ScrobbleCapToggle.IsEnabled = false;
@@ -197,7 +194,7 @@ public sealed partial class SettingsWindow : Window
         ScrobblePercentCombo.IsEnabled = true;
         ScrobbleCapToggle.IsEnabled = true;
 
-        var rules = _service.ScrobbleRules;
+        var rules = Scrobbler.ScrobbleRules;
         var index = Array.IndexOf(ScrobblePercentChoices, rules.Percent);
         _updatingScrobbleTiming = true;
         try
@@ -216,7 +213,7 @@ public sealed partial class SettingsWindow : Window
 
     private void ApplyScrobbleTiming()
     {
-        if (_updatingScrobbleTiming || _service is null)
+        if (_updatingScrobbleTiming || Scrobbler is null)
         {
             return;
         }
@@ -228,40 +225,40 @@ public sealed partial class SettingsWindow : Window
         }
 
         var rules = new ScrobbleRules(ScrobblePercentChoices[index], ScrobbleCapToggle.IsOn);
-        if (rules == _service.ScrobbleRules)
+        if (rules == Scrobbler.ScrobbleRules)
         {
             return;
         }
 
-        _service.ScrobbleRules = rules;
+        Scrobbler.ScrobbleRules = rules;
     }
 
     // ---- Handlers ----
 
     private void OnSignInClick(object sender, RoutedEventArgs e)
     {
-        if (_service is not null)
+        if (Scrobbler is not null)
         {
-            _ = _service.StartSignInAsync();
+            _ = Scrobbler.StartSignInAsync();
         }
     }
 
     private void OnReopenApprovalClick(object sender, RoutedEventArgs e) =>
-        _service?.ReopenApprovalPage();
+        Scrobbler?.ReopenApprovalPage();
 
     private void OnCancelSignInClick(object sender, RoutedEventArgs e) =>
-        _service?.CancelSignIn();
+        Scrobbler?.CancelSignIn();
 
     private async void OnSignOutClick(object sender, RoutedEventArgs e)
     {
-        if (_service is null)
+        if (Scrobbler is null)
         {
             return;
         }
 
         if (Content?.XamlRoot is not { } xamlRoot)
         {
-            _service.SignOut();
+            Scrobbler.SignOut();
             return;
         }
 
@@ -277,13 +274,13 @@ public sealed partial class SettingsWindow : Window
 
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
-            _service.SignOut();
+            Scrobbler.SignOut();
         }
     }
 
     private async void OnListenBrainzConnectClick(object sender, RoutedEventArgs e)
     {
-        if (_service is null || _isConnectingListenBrainz)
+        if (Scrobbler is null || _isConnectingListenBrainz)
         {
             return;
         }
@@ -295,7 +292,7 @@ public sealed partial class SettingsWindow : Window
         var result = ListenBrainzConnectResult.NetworkError;
         try
         {
-            result = await _service.ConnectListenBrainzAsync(ListenBrainzTokenBox.Password ?? "");
+            result = await Scrobbler.ConnectListenBrainzAsync(ListenBrainzTokenBox.Password ?? "");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -326,22 +323,22 @@ public sealed partial class SettingsWindow : Window
 
     private void OnListenBrainzDisconnectClick(object sender, RoutedEventArgs e)
     {
-        _service?.DisconnectListenBrainz();
+        Scrobbler?.DisconnectListenBrainz();
     }
 
     private void OnSendNowClick(object sender, RoutedEventArgs e)
     {
-        if (_service is not null)
+        if (Scrobbler is not null)
         {
-            _ = _service.FlushAsync();
+            _ = Scrobbler.FlushAsync();
         }
     }
 
     private void OnRetryFailedClick(object sender, RoutedEventArgs e)
     {
-        if (_service is not null)
+        if (Scrobbler is not null)
         {
-            _ = _service.RetryFailedAsync();
+            _ = Scrobbler.RetryFailedAsync();
         }
     }
 
@@ -372,6 +369,4 @@ public sealed partial class SettingsWindow : Window
 
     private void OnScrobbleCapToggled(object sender, RoutedEventArgs e) =>
         ApplyScrobbleTiming();
-
-    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 }

@@ -9,14 +9,13 @@ namespace Scrova;
 /// <summary>Sizes windows in effective pixels so they look the same at every display scale.</summary>
 /// <remarks>
 /// <see cref="AppWindow.Resize"/> takes physical pixels. Passing design sizes straight through
-/// makes windows shrink as the scale grows (480×560 is only 320×373 effective pixels at 150%),
-/// which pushed the Settings content past the bottom edge.
+/// makes windows shrink as the scale grows (400×720 is only 267×480 effective pixels at 150%).
 /// </remarks>
 internal static class WindowSizing
 {
     private const double BaseDpi = 96.0;
 
-    /// <summary>Resizes <paramref name="window"/> to the given effective size, clamped to the work area.</summary>
+    /// <summary>Resizes <paramref name="window"/> to the given effective size, kept inside the work area.</summary>
     public static void Resize(Window window, int width, int height)
     {
         var appWindow = window.AppWindow;
@@ -27,15 +26,19 @@ internal static class WindowSizing
         var physicalWidth = (int)Math.Round(width * scale);
         var physicalHeight = (int)Math.Round(height * scale);
 
-        // A tall window at a high scale can exceed a small screen; keep the caption buttons reachable.
-        var workArea = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary)?.WorkArea;
-        if (workArea is { } area)
+        var position = appWindow.Position;
+        if (DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary)?.WorkArea is { } area)
         {
+            // A tall window at a high scale can exceed a small screen; keep the caption buttons reachable.
             physicalWidth = Math.Min(physicalWidth, area.Width);
             physicalHeight = Math.Min(physicalHeight, area.Height);
+
+            // Windows cascades new windows down the screen without regard to this height.
+            position.X = Math.Clamp(position.X, area.X, area.X + area.Width - physicalWidth);
+            position.Y = Math.Clamp(position.Y, area.Y, area.Y + area.Height - physicalHeight);
         }
 
-        appWindow.Resize(new SizeInt32(physicalWidth, physicalHeight));
+        appWindow.MoveAndResize(new RectInt32(position.X, position.Y, physicalWidth, physicalHeight));
     }
 
     [DllImport("user32.dll")]
