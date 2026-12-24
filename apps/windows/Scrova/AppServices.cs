@@ -1,8 +1,10 @@
 using Microsoft.UI.Dispatching;
 using Scrova.Core;
 using Scrova.Playback;
+using uniffi.scrova_core;
 using Windows.ApplicationModel;
 using CorePlaybackState = uniffi.scrova_core.PlaybackState;
+using PlaybackState = Scrova.Playback.PlaybackState;
 
 namespace Scrova;
 
@@ -23,6 +25,7 @@ internal sealed class AppServices : IDisposable
 {
     private readonly DispatcherQueue _dispatcher;
     private readonly MediaSessionObserver _observer = new();
+    private readonly ArtworkCache _artwork = new();
 
     // AppUserModelID → display name (null when there is nothing worth showing).
     private readonly Dictionary<string, string?> _appNames = new(StringComparer.OrdinalIgnoreCase);
@@ -47,7 +50,13 @@ internal sealed class AppServices : IDisposable
         // thread so scrobbling keeps running even while the window is hidden in the tray.
         _observer.SnapshotChanged += (_, snapshot) =>
         {
-            Scrobbler?.HandlePlayback(ToObservation(snapshot));
+            var observation = ToObservation(snapshot);
+            Scrobbler?.HandlePlayback(observation);
+            if (snapshot.Artwork is { } artwork && observation.ToPlaybackEvent().Track is { } track)
+            {
+                _artwork.Store(track, artwork);
+            }
+
             _dispatcher.TryEnqueue(() =>
             {
                 Playback = snapshot;
@@ -60,6 +69,9 @@ internal sealed class AppServices : IDisposable
     public ScrovaService? Scrobbler { get; }
 
     public string? SetupFailure { get; }
+
+    /// <summary>Path of the cover saved while the track played, or null.</summary>
+    public string? FindArtwork(Track track) => _artwork.Find(track);
 
     /// <summary>The latest snapshot delivered to the UI thread.</summary>
     public MediaSessionSnapshot Playback { get; private set; } = MediaSessionSnapshot.Empty;

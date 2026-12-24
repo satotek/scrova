@@ -25,5 +25,7 @@ public static class ScrovaPaths
 
     public static string SettingsFilePath => Path.Combine(DataDirectory, "settings.json");
 
+    public static string ArtworkDirectory => Path.Combine(DataDirectory, "Artwork");
+
     public static string LogFilePath => Path.Combine(DataDirectory, "logs", "scrova.log");
 }
