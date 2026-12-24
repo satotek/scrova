@@ -6,21 +6,9 @@ namespace Scrova.Core.Tests;
 
 public sealed class ScrovaServiceTests : IDisposable
 {
-    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"scrova-svc-test-{Guid.NewGuid():N}");
+    private readonly TempDirectory _directory = new();
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-    }
-
-    private string NewDatabasePath()
-    {
-        Directory.CreateDirectory(_tempDir);
-        return Path.Combine(_tempDir, $"{Guid.NewGuid():N}.sqlite");
-    }
+    public void Dispose() => _directory.Dispose();
 
     [Fact]
     public void ServiceQueuesScrobbleViaRealRustCoreWithoutNetwork()
@@ -29,7 +17,7 @@ public sealed class ScrovaServiceTests : IDisposable
         using var service = ScrovaService.CreateDefault(
             LastfmCredentials.Empty,
             store,
-            databasePath: NewDatabasePath(),
+            databasePath: _directory.File("scrova.sqlite"),
             enableBackgroundSync: false,
             scrobbleSettingsStore: new InMemoryScrobbleSettingsStore());
 
@@ -76,13 +64,8 @@ public sealed class ScrovaServiceTests : IDisposable
     public void ServiceRestoresAndClearsPersistedSession()
     {
         var store = new InMemorySessionStore(new LastfmSession("alice", "sk-initial"));
-        var dbPath = NewDatabasePath();
-        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(dbPath, "key", "secret"));
-        using var service = new ScrovaService(
-            core,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        using var core = TestService.CreateCore(_directory);
+        using var service = TestService.Create(core, store);
 
         var signedIn = Assert.IsType<AccountState.SignedIn>(service.Account);
         Assert.Equal("alice", signedIn.Username);
@@ -99,12 +82,7 @@ public sealed class ScrovaServiceTests : IDisposable
     public async Task SignInWithoutCredentialsSetsNoticeAndStaysSignedOut()
     {
         var fake = new FakeScrova();
-        var store = new InMemorySessionStore();
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, credentials: LastfmCredentials.Empty);
 
         await service.StartSignInAsync();
 
@@ -123,14 +101,7 @@ public sealed class ScrovaServiceTests : IDisposable
 
         var store = new InMemorySessionStore();
         Uri? openedUrl = null;
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"),
-            openBrowser: uri => openedUrl = uri,
-            approvalPollInterval: TimeSpan.FromMilliseconds(5),
-            approvalTimeout: TimeSpan.FromSeconds(5));
+        using var service = TestService.Create(fake, store, openBrowser: uri => openedUrl = uri);
 
         await service.StartSignInAsync();
 
@@ -151,11 +122,7 @@ public sealed class ScrovaServiceTests : IDisposable
             OnFlush = () => throw new ScrovaException.SessionInvalid(),
         };
         var store = new InMemorySessionStore(new LastfmSession("alice", "sk-revoked"));
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        using var service = TestService.Create(fake, store);
 
         await service.FlushAsync();
 
@@ -170,11 +137,7 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var sending = new TaskCompletionSource<FlushReport>(TaskCreationOptions.RunContinuationsAsynchronously);
         var fake = new FakeScrova { OnFlushAsync = () => sending.Task };
-        var service = new ScrovaService(
-            fake,
-            new InMemorySessionStore(new LastfmSession("alice", "sk")),
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        var service = TestService.Create(fake, new InMemorySessionStore(new LastfmSession("alice", "sk")));
         var flush = service.FlushAsync();
 
         service.Dispose();
@@ -187,12 +150,7 @@ public sealed class ScrovaServiceTests : IDisposable
     public async Task RetryFailedRequeuesAndFlushesWhenSignedIn()
     {
         var fake = new FakeScrova { RetryFailedResult = 2 };
-        var store = new InMemorySessionStore(new LastfmSession("alice", "sk-valid"));
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        using var service = TestService.Create(fake, new InMemorySessionStore(new LastfmSession("alice", "sk-valid")));
 
         var count = await service.RetryFailedAsync();
 
@@ -214,14 +172,7 @@ public sealed class ScrovaServiceTests : IDisposable
             },
         };
         var store = new InMemorySessionStore();
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"),
-            openBrowser: _ => { },
-            approvalPollInterval: TimeSpan.FromSeconds(10),
-            approvalTimeout: TimeSpan.FromMinutes(5));
+        using var service = TestService.Create(fake, store, approvalPollInterval: TimeSpan.FromSeconds(10));
 
         var signInTask = service.StartSignInAsync();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -245,16 +196,11 @@ public sealed class ScrovaServiceTests : IDisposable
         fake.AuthorizationRequests.Enqueue(Task.FromResult(FakeScrova.ApprovalRequest("tok-2")));
         List<Uri> opened = [];
         var store = new InMemorySessionStore();
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"),
-            openBrowser: opened.Add);
+        using var service = TestService.Create(fake, store, openBrowser: opened.Add);
 
         var first = service.StartSignInAsync();
         var second = service.StartSignInAsync();
-        await WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
+        await TestService.WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
 
         // The first request failing late must not sign out the attempt the user is approving.
         firstRequest.SetException(new ScrovaException.Network("offline"));
@@ -275,17 +221,10 @@ public sealed class ScrovaServiceTests : IDisposable
     public async Task SigningInAgainWhileTheFirstAttemptPollsKeepsTheSecondWaiting()
     {
         var fake = new FakeScrova { OnCompleteAuthorization = _ => throw new ScrovaException.AuthorizationPending() };
-        using var service = new ScrovaService(
-            fake,
-            new InMemorySessionStore(),
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"),
-            openBrowser: _ => { },
-            approvalPollInterval: TimeSpan.FromMilliseconds(5),
-            approvalTimeout: TimeSpan.FromMinutes(5));
+        using var service = TestService.Create(fake);
 
         var first = service.StartSignInAsync();
-        await WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
+        await TestService.WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
         var second = service.StartSignInAsync();
         await first.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -307,12 +246,7 @@ public sealed class ScrovaServiceTests : IDisposable
         fake.AuthorizationRequests.Enqueue(Task.FromResult(new AuthRequest("tok-1", url)));
         fake.CompleteResults.Enqueue(() => new LastfmAccount("bob", "sk-approved", false));
         List<Uri> opened = [];
-        using var service = new ScrovaService(
-            fake,
-            new InMemorySessionStore(),
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"),
-            openBrowser: opened.Add);
+        using var service = TestService.Create(fake, openBrowser: opened.Add);
 
         await service.StartSignInAsync();
 
@@ -330,41 +264,20 @@ public sealed class ScrovaServiceTests : IDisposable
     public async Task DisposeEndsAPendingSignIn()
     {
         var fake = new FakeScrova { OnCompleteAuthorization = _ => throw new ScrovaException.AuthorizationPending() };
-        var service = new ScrovaService(
-            fake,
-            new InMemorySessionStore(),
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"),
-            openBrowser: _ => { },
-            approvalPollInterval: TimeSpan.FromSeconds(10),
-            approvalTimeout: TimeSpan.FromMinutes(5));
+        var service = TestService.Create(fake, approvalPollInterval: TimeSpan.FromSeconds(10));
         var signIn = service.StartSignInAsync();
-        await WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
+        await TestService.WaitUntilAsync(() => service.Account is AccountState.AwaitingApproval);
 
         service.Dispose();
 
         await signIn.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        for (var attempt = 0; !condition(); attempt++)
-        {
-            Assert.True(attempt < 500, "The expected state was not reached.");
-            await Task.Delay(10);
-        }
-    }
-
     [Fact]
     public void SwitchingSourceAppClosesPreviousEngineSession()
     {
         var fake = new FakeScrova();
-        var store = new InMemorySessionStore();
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake);
 
         var t0 = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
         service.HandlePlayback(new PlaybackObservation(
@@ -394,11 +307,7 @@ public sealed class ScrovaServiceTests : IDisposable
             ListenBrainzUsername = "carol",
         };
         var store = new InMemorySessionStore();
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, store);
 
         var raised = 0;
         service.StateChanged += (_, _) => raised++;
@@ -420,11 +329,7 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var fake = new FakeScrova { ValidListenBrainzToken = "lb-valid" };
         var store = new InMemorySessionStore();
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, store);
 
         var result = await service.ConnectListenBrainzAsync("wrong-token");
 
@@ -444,11 +349,7 @@ public sealed class ScrovaServiceTests : IDisposable
             OnValidateListenBrainzToken = _ => throw new ScrovaException.Network("offline"),
         };
         var store = new InMemorySessionStore();
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, store);
 
         var result = await service.ConnectListenBrainzAsync("lb-valid");
 
@@ -463,11 +364,7 @@ public sealed class ScrovaServiceTests : IDisposable
     public async Task ConnectListenBrainzReportsATokenThatCannotBeSaved()
     {
         var fake = new FakeScrova();
-        using var service = new ScrovaService(
-            fake,
-            new InMemorySessionStore { SaveFailure = new IOException("disk full") },
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, new InMemorySessionStore { SaveFailure = new IOException("disk full") });
 
         var result = await service.ConnectListenBrainzAsync("lb-valid");
 
@@ -482,11 +379,7 @@ public sealed class ScrovaServiceTests : IDisposable
         var fake = new FakeScrova();
         var store = new InMemorySessionStore(
             initialListenBrainz: new ListenBrainzSession("dave", "lb-token"));
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, store);
 
         Assert.Equal("dave", service.ListenBrainzUsername);
         Assert.Equal("lb-token", fake.ListenBrainzToken);
@@ -508,12 +401,8 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var store = new InMemorySessionStore(
             initialListenBrainz: new ListenBrainzSession("carol", "lb-persisted"));
-        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(NewDatabasePath(), "key", "secret"));
-        using var service = new ScrovaService(
-            core,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        using var core = TestService.CreateCore(_directory);
+        using var service = TestService.Create(core, store);
 
         Assert.Equal("carol", service.ListenBrainzUsername);
         Assert.True(core.IsListenbrainzConnected());
@@ -535,16 +424,12 @@ public sealed class ScrovaServiceTests : IDisposable
         var store = new InMemorySessionStore(
             new LastfmSession("alice", "sk"),
             new ListenBrainzSession("carol", "lb-revoked"));
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        using var service = TestService.Create(fake, store);
 
         service.HandlePlayback(new PlaybackObservation(
             true, "Track", "Artist", null, null, "Spotify.exe",
             PlaybackState.Playing, TimeSpan.Zero, TimeSpan.FromSeconds(200), DateTimeOffset.UtcNow));
-        await WaitUntilAsync(() => service.ListenBrainzUsername is null);
+        await TestService.WaitUntilAsync(() => service.ListenBrainzUsername is null);
 
         Assert.Null(store.LoadListenBrainz());
         Assert.IsType<AccountState.SignedIn>(service.Account);
@@ -557,11 +442,7 @@ public sealed class ScrovaServiceTests : IDisposable
         var fake = new FakeScrova();
         var store = new InMemorySessionStore(
             initialListenBrainz: new ListenBrainzSession("carol", "lb-token"));
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, store);
 
         await service.FlushAsync();
 
@@ -577,11 +458,7 @@ public sealed class ScrovaServiceTests : IDisposable
         };
         var store = new InMemorySessionStore(
             initialListenBrainz: new ListenBrainzSession("carol", "lb-revoked"));
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, store);
 
         Assert.Equal("carol", service.ListenBrainzUsername);
 
@@ -630,11 +507,7 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var fake = new FakeScrova();
         fake.AuthorizationRequests.Enqueue(Task.FromException<AuthRequest>(new ScrovaException.Network("offline")));
-        using var service = new ScrovaService(
-            fake,
-            new InMemorySessionStore(),
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        using var service = TestService.Create(fake);
 
         await service.StartSignInAsync();
 
@@ -669,13 +542,9 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var saved = new ScrobbleRules(80, false);
         var settings = new InMemoryScrobbleSettingsStore(saved);
-        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(NewDatabasePath(), "key", "secret"));
+        using var core = TestService.CreateCore(_directory);
 
-        using var service = new ScrovaService(
-            core,
-            new InMemorySessionStore(),
-            settings,
-            new LastfmCredentials("key", "secret"));
+        using var service = TestService.Create(core, settings: settings);
 
         Assert.Equal(saved, core.ScrobbleRules());
         Assert.Equal(saved, service.ScrobbleRules);
@@ -685,12 +554,8 @@ public sealed class ScrovaServiceTests : IDisposable
     public void SettingScrobbleRulesSavesAppliesAndRefreshesProgress()
     {
         var settings = new InMemoryScrobbleSettingsStore();
-        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(NewDatabasePath(), "key", "secret"));
-        using var service = new ScrovaService(
-            core,
-            new InMemorySessionStore(),
-            settings,
-            new LastfmCredentials("key", "secret"));
+        using var core = TestService.CreateCore(_directory);
+        using var service = TestService.Create(core, settings: settings);
 
         var start = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
         service.HandlePlayback(new PlaybackObservation(
@@ -723,12 +588,8 @@ public sealed class ScrovaServiceTests : IDisposable
     public void OutOfRangeScrobblePercentIsClampedByRust()
     {
         var settings = new InMemoryScrobbleSettingsStore();
-        using var core = new uniffi.scrova_ffi.Scrova(new ScrovaConfig(NewDatabasePath(), "key", "secret"));
-        using var service = new ScrovaService(
-            core,
-            new InMemorySessionStore(),
-            settings,
-            new LastfmCredentials("key", "secret"));
+        using var core = TestService.CreateCore(_directory);
+        using var service = TestService.Create(core, settings: settings);
 
         service.ScrobbleRules = new ScrobbleRules(20, true);
         Assert.Equal(new ScrobbleRules(50, true), core.ScrobbleRules());
@@ -744,11 +605,7 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var fake = new FakeScrova();
         var store = new InMemorySessionStore(new LastfmSession("alice", "sk")) { ClearFailure = new IOException("in use") };
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        using var service = TestService.Create(fake, store);
 
         service.SignOut();
 
@@ -765,11 +622,7 @@ public sealed class ScrovaServiceTests : IDisposable
         {
             ClearFailure = new UnauthorizedAccessException("denied"),
         };
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, store);
 
         service.DisconnectListenBrainz();
 
@@ -783,11 +636,7 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var fake = new FakeScrova { OnFlush = () => throw new ScrovaException.SessionInvalid() };
         var store = new InMemorySessionStore(new LastfmSession("alice", "sk")) { ClearFailure = new IOException("in use") };
-        using var service = new ScrovaService(
-            fake,
-            store,
-            new InMemoryScrobbleSettingsStore(),
-            new LastfmCredentials("key", "secret"));
+        using var service = TestService.Create(fake, store);
 
         await service.FlushAsync();
 
@@ -800,11 +649,7 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         var fake = new FakeScrova();
         var settings = new InMemoryScrobbleSettingsStore { SaveFailure = new IOException("disk full") };
-        using var service = new ScrovaService(
-            fake,
-            new InMemorySessionStore(),
-            settings,
-            LastfmCredentials.Empty);
+        using var service = TestService.Create(fake, settings: settings);
         var raised = 0;
         service.StateChanged += (_, _) => raised++;
 
@@ -814,121 +659,5 @@ public sealed class ScrovaServiceTests : IDisposable
         Assert.Equal(1, raised);
         Assert.Equal(ScrobbleTiming.LastfmDefault, service.ScrobbleRules);
         Assert.Equal("The change could not be saved on this device.", service.AccountNotice);
-    }
-
-    private sealed class FakeScrova : IScrova
-    {
-        public string? SessionKey { get; private set; }
-        public string? ListenBrainzToken { get; private set; }
-        public string ValidListenBrainzToken { get; set; } = "lb-valid";
-        public string ListenBrainzUsername { get; set; } = "carol";
-        public int BeginAuthorizationCalls { get; private set; }
-        public int FlushCalls { get; private set; }
-        public int RetryFailedCalls { get; private set; }
-        public int ValidateListenBrainzCalls { get; private set; }
-        public uint RetryFailedResult { get; set; }
-        public Queue<Task<AuthRequest>> AuthorizationRequests { get; } = new();
-        public Queue<Func<LastfmAccount>> CompleteResults { get; } = new();
-        public Func<string, Task<LastfmAccount>>? OnCompleteAuthorizationAsync { get; set; }
-        public Func<string, LastfmAccount>? OnCompleteAuthorization { get; set; }
-        public Func<string, ListenBrainzAccount>? OnValidateListenBrainzToken { get; set; }
-        public Func<FlushReport>? OnFlush { get; set; }
-        public Func<Task<FlushReport>>? OnFlushAsync { get; set; }
-        public Func<PlaybackEvent, EngineOutput[]>? OnPlaybackEvent { get; set; }
-        public Action? OnUpdateNowPlaying { get; set; }
-        public ScrobbleRules Rules { get; private set; } = ScrobbleTiming.LastfmDefault;
-        public List<PlaybackEvent> ObservedEvents { get; } = [];
-
-        public Task<AuthRequest> BeginAuthorization()
-        {
-            BeginAuthorizationCalls++;
-            return AuthorizationRequests.TryDequeue(out var request)
-                ? request
-                : Task.FromResult(ApprovalRequest("tok-1"));
-        }
-
-        public static AuthRequest ApprovalRequest(string token) =>
-            new(token, $"https://www.last.fm/api/auth/?api_key=key&token={token}");
-
-        public Task<LastfmAccount> CompleteAuthorization(string token)
-        {
-            if (OnCompleteAuthorizationAsync is not null)
-            {
-                return OnCompleteAuthorizationAsync(token);
-            }
-
-            if (OnCompleteAuthorization is not null)
-            {
-                return Task.FromResult(OnCompleteAuthorization(token));
-            }
-
-            var next = CompleteResults.Dequeue();
-            return Task.FromResult(next());
-        }
-
-        public ulong FailedCount() => 0;
-
-        public Task<FlushReport> Flush()
-        {
-            FlushCalls++;
-            if (OnFlushAsync is not null)
-            {
-                return OnFlushAsync();
-            }
-
-            if (OnFlush is not null)
-            {
-                return Task.FromResult(OnFlush());
-            }
-
-            return Task.FromResult(new FlushReport(0, 0, 0, 0, 0));
-        }
-
-        public EngineOutput[] HandlePlaybackEvent(PlaybackEvent @event)
-        {
-            ObservedEvents.Add(@event);
-            return OnPlaybackEvent?.Invoke(@event) ?? [];
-        }
-        public bool IsListenbrainzConnected() => ListenBrainzToken is not null;
-        public bool IsSignedIn() => SessionKey is not null;
-        public DateTime? LibraryScannedAt(string source) => null;
-        public ulong PendingCount() => 0;
-        public ScrobbleRecord[] RecentScrobbles(uint limit) => [];
-        public RecoveryReport RecoverLibraryHistory(string source, LibraryItem[] items) => new(false, 0, 0);
-        public RecoveryReport RecoverRecentlyPlayed(string source, Track[] items, Track? nowPlaying, TimeSpan? nowPlayingPosition, bool nowPlayingIsPlaying) => new(false, 0, 0);
-
-        public uint RetryFailed()
-        {
-            RetryFailedCalls++;
-            return RetryFailedResult;
-        }
-
-        public HistoryPage ScrobbleHistory(uint limit, HistoryCursor? before) => new([], null);
-        public ScrobbleRules ScrobbleRules() => Rules;
-        public SessionProgress? SessionProgress(string source) => null;
-        public void SetListenbrainzToken(string? token) => ListenBrainzToken = token;
-        public void SetSessionKey(string? sessionKey) => SessionKey = sessionKey;
-        public void SetScrobbleRules(ScrobbleRules rules) => Rules = rules;
-        public Task UpdateNowPlaying(Track track)
-        {
-            OnUpdateNowPlaying?.Invoke();
-            return Task.CompletedTask;
-        }
-
-        public Task<ListenBrainzAccount> ValidateListenbrainzToken(string token)
-        {
-            ValidateListenBrainzCalls++;
-            if (OnValidateListenBrainzToken is not null)
-            {
-                return Task.FromResult(OnValidateListenBrainzToken(token));
-            }
-
-            if (!string.Equals(token, ValidListenBrainzToken, StringComparison.Ordinal))
-            {
-                throw new ScrovaException.ListenBrainzTokenInvalid();
-            }
-
-            return Task.FromResult(new ListenBrainzAccount(ListenBrainzUsername));
-        }
     }
 }

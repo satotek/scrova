@@ -5,17 +5,11 @@ namespace Scrova.Core.Tests;
 
 public sealed class ScrobbleSettingsStoreTests : IDisposable
 {
-    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"scrova-settings-test-{Guid.NewGuid():N}");
+    private readonly TempDirectory _directory = new();
 
-    private string SettingsPath => Path.Combine(_tempDir, "settings.json");
+    private string SettingsPath => _directory.File("settings.json");
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-    }
+    public void Dispose() => _directory.Dispose();
 
     [Fact]
     public void JsonStoreRoundTripsRules()
@@ -39,7 +33,6 @@ public sealed class ScrobbleSettingsStoreTests : IDisposable
     [Fact]
     public void JsonStoreReturnsDefaultsWhenFileIsCorrupt()
     {
-        Directory.CreateDirectory(_tempDir);
         File.WriteAllText(SettingsPath, "{ not json");
 
         var store = new JsonScrobbleSettingsStore(SettingsPath);
@@ -50,7 +43,6 @@ public sealed class ScrobbleSettingsStoreTests : IDisposable
     [Fact]
     public void JsonStoreFallsBackForMissingFields()
     {
-        Directory.CreateDirectory(_tempDir);
         File.WriteAllText(SettingsPath, """{ "percent": 80 }""");
 
         var store = new JsonScrobbleSettingsStore(SettingsPath);

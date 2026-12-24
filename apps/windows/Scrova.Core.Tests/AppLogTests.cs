@@ -5,17 +5,11 @@ namespace Scrova.Core.Tests;
 
 public sealed class AppLogTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"scrova-log-test-{Guid.NewGuid():N}");
+    private readonly TempDirectory _directory = new();
 
-    private string LogPath => Path.Combine(_directory, "logs", "scrova.log");
+    private string LogPath => _directory.File("logs", "scrova.log");
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_directory))
-        {
-            Directory.Delete(_directory, recursive: true);
-        }
-    }
+    public void Dispose() => _directory.Dispose();
 
     [Fact]
     public void DescribesTypeMessageAndInnerExceptions()

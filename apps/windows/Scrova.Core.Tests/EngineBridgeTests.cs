@@ -20,25 +20,9 @@ public sealed class EngineBridgeTests : IDisposable
         Duration: TimeSpan.FromSeconds(200),
         SourceTrackId: "WIN-TRACK-001");
 
-    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"scrova-cs-test-{Guid.NewGuid():N}");
+    private readonly TempDirectory _directory = new();
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-    }
-
-    private uniffi.scrova_ffi.Scrova CreateScrova()
-    {
-        Directory.CreateDirectory(_tempDir);
-        var dbPath = Path.Combine(_tempDir, $"{Guid.NewGuid():N}.sqlite");
-        return new uniffi.scrova_ffi.Scrova(new ScrovaConfig(
-            DatabasePath: dbPath,
-            LastfmApiKey: "test-key",
-            LastfmSharedSecret: "test-secret"));
-    }
+    public void Dispose() => _directory.Dispose();
 
     private static PlaybackEvent MakeEvent(double positionSeconds) =>
         new(
@@ -57,7 +41,7 @@ public sealed class EngineBridgeTests : IDisposable
     [Fact]
     public void PlaybackProducesNowPlayingThenQueuesScrobble()
     {
-        using var scrova = CreateScrova();
+        using var scrova = TestService.CreateCore(_directory);
 
         var first = scrova.HandlePlaybackEvent(MakeEvent(0));
         var nowPlaying = Assert.IsType<EngineOutput.NowPlaying>(Assert.Single(first));
@@ -95,7 +79,7 @@ public sealed class EngineBridgeTests : IDisposable
     [Fact]
     public async Task FlushWithoutSessionThrowsNotSignedIn()
     {
-        using var scrova = CreateScrova();
+        using var scrova = TestService.CreateCore(_directory);
         await Assert.ThrowsAsync<ScrovaException.NotSignedIn>(() => scrova.Flush());
     }
 }

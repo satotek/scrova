@@ -1,9 +1,8 @@
-using Scrova.Core;
 using Xunit;
 
 namespace Scrova.Core.Tests;
 
-public class PlayerMetadataTests
+public sealed class PlayerMetadataTests
 {
     private const string AppleMusic = "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App";
 
