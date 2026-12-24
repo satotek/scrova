@@ -1,28 +1,41 @@
+using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Scrova.Core;
 using uniffi.scrova_core;
+using uniffi.scrova_ffi;
+using Windows.System;
 
 namespace Scrova.Pages;
 
-/// <summary>Settings for Last.fm sign-in, send queue controls, scrobble timing, and startup registration.</summary>
+/// <summary>Accounts, scrobble timing, startup registration and version information.</summary>
 public sealed partial class SettingsPage : Page
 {
     // Mirrors the Apple settings choices (ScrobbleTimingSection).
     private static readonly byte[] ScrobblePercentChoices = [50, 60, 70, 80, 90];
 
     private AppServices? _services;
-    private bool _updatingStartupToggle;
     private bool _isConnectingListenBrainz;
-    // Starts true so events fired while InitializeComponent populates the controls
-    // cannot overwrite the saved rules before Render loads them.
+    private bool _updatingStartupToggle;
+    // Starts true so events fired while the controls are populated cannot overwrite the
+    // saved rules before Render loads them.
     private bool _updatingScrobbleTiming = true;
 
     public SettingsPage()
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
+
+        LastfmApprovalCard.Header = Localized.Get("ApprovalTitle");
+        LastfmApprovalCard.Description = Localized.Get("ApprovalDetail");
+        foreach (var percent in ScrobblePercentChoices)
+        {
+            ScrobblePercentCombo.Items.Add(Localized.Format(
+                percent == ScrobbleTiming.LastfmDefault.Percent ? "ScrobblePercentDefault" : "ScrobblePercentOfTrack",
+                percent));
+        }
     }
 
     private ScrovaService? Scrobbler => _services?.Scrobbler;
@@ -33,6 +46,7 @@ public sealed partial class SettingsPage : Page
         _services = ((PageContext)e.Parameter).Services;
         _services.ScrobblerChanged += Render;
         RefreshStartupToggle();
+        RenderAbout();
         Render();
     }
 
@@ -45,117 +59,58 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    // ---- Rendering ----
+
     private void Render()
     {
-        RefreshScrobbleTiming();
-        RefreshListenBrainz();
-
-        if (Scrobbler is null)
-        {
-            SignedOutPanel.Visibility = Visibility.Visible;
-            AwaitingApprovalPanel.Visibility = Visibility.Collapsed;
-            SignedInPanel.Visibility = Visibility.Collapsed;
-            SignInButton.IsEnabled = false;
-            SendNowButton.IsEnabled = false;
-            RetryFailedButton.Visibility = Visibility.Collapsed;
-            ShowAccountNotice(_services?.SetupFailure, InfoBarSeverity.Error);
-            return;
-        }
-
-        switch (Scrobbler.Account)
-        {
-            case AccountState.SignedOut:
-                SignedOutPanel.Visibility = Visibility.Visible;
-                AwaitingApprovalPanel.Visibility = Visibility.Collapsed;
-                SignedInPanel.Visibility = Visibility.Collapsed;
-                SignInButton.IsEnabled = Scrobbler.HasCredentials;
-                break;
-
-            case AccountState.AwaitingApproval:
-                SignedOutPanel.Visibility = Visibility.Collapsed;
-                AwaitingApprovalPanel.Visibility = Visibility.Visible;
-                SignedInPanel.Visibility = Visibility.Collapsed;
-                break;
-
-            case AccountState.SignedIn signedIn:
-                SignedOutPanel.Visibility = Visibility.Collapsed;
-                AwaitingApprovalPanel.Visibility = Visibility.Collapsed;
-                SignedInPanel.Visibility = Visibility.Visible;
-                UsernameText.Text = signedIn.Username;
-                ProfileLink.NavigateUri = new Uri($"https://www.last.fm/user/{Uri.EscapeDataString(signedIn.Username)}");
-                break;
-        }
-
-        PendingCountText.Text = $"Waiting to send: {Scrobbler.PendingCount}";
-        if (Scrobbler.FailedCount > 0)
-        {
-            FailedCountText.Text = $"Failed to send: {Scrobbler.FailedCount}";
-            FailedCountText.Visibility = Visibility.Visible;
-            RetryFailedButton.Visibility = Visibility.Visible;
-            RetryFailedButton.IsEnabled = !Scrobbler.IsSending;
-        }
-        else
-        {
-            FailedCountText.Visibility = Visibility.Collapsed;
-            RetryFailedButton.Visibility = Visibility.Collapsed;
-        }
-
-        SendNowButton.IsEnabled = Scrobbler.CanSendScrobbles
-            && !Scrobbler.IsSending
-            && Scrobbler.PendingCount > 0;
-
-        if (Scrobbler.AccountNotice is not null)
-        {
-            ShowAccountNotice(Scrobbler.AccountNotice, InfoBarSeverity.Warning);
-        }
-        else if (Scrobbler.Account is AccountState.SignedOut && !Scrobbler.HasCredentials)
-        {
-            ShowAccountNotice(LastfmCredentials.MissingCredentialsNotice, InfoBarSeverity.Informational);
-        }
-        else
-        {
-            ShowAccountNotice(null, InfoBarSeverity.Informational);
-        }
+        RenderNotice();
+        RenderLastfm();
+        RenderListenBrainz();
+        RenderScrobbleTiming();
     }
 
-    private void ShowAccountNotice(string? message, InfoBarSeverity severity)
+    private void RenderNotice()
     {
-        if (string.IsNullOrWhiteSpace(message))
+        var (message, severity) = Scrobbler switch
         {
-            AccountNoticeBar.IsOpen = false;
-            AccountNoticeBar.Message = "";
-            return;
-        }
+            null => (_services?.SetupFailure, InfoBarSeverity.Error),
+            { AccountNotice: { } notice } => (notice, InfoBarSeverity.Warning),
+            { HasCredentials: false, Account: AccountState.SignedOut } =>
+                (LastfmCredentials.MissingCredentialsNotice, InfoBarSeverity.Informational),
+            _ => (null, InfoBarSeverity.Informational),
+        };
 
         AccountNoticeBar.Severity = severity;
-        AccountNoticeBar.Message = message;
-        AccountNoticeBar.IsOpen = true;
+        AccountNoticeBar.Message = message ?? "";
+        AccountNoticeBar.IsOpen = !string.IsNullOrWhiteSpace(message);
     }
 
-    private void RefreshListenBrainz()
+    private void RenderLastfm()
     {
-        if (Scrobbler?.ListenBrainzUsername is { } username)
-        {
-            ListenBrainzDisconnectedPanel.Visibility = Visibility.Collapsed;
-            ListenBrainzConnectedPanel.Visibility = Visibility.Visible;
-            ListenBrainzUsernameText.Text = $"Connected as {username}";
-        }
-        else
-        {
-            ListenBrainzDisconnectedPanel.Visibility = Visibility.Visible;
-            ListenBrainzConnectedPanel.Visibility = Visibility.Collapsed;
-        }
+        var account = Scrobbler?.Account ?? new AccountState.SignedOut();
+        SignInButton.IsEnabled = Scrobbler?.HasCredentials == true;
+        LastfmSignedOutCard.Visibility = VisibleWhen(account is AccountState.SignedOut);
+        LastfmApprovalCard.Visibility = VisibleWhen(account is AccountState.AwaitingApproval);
+        LastfmSignedInCard.Visibility = VisibleWhen(account is AccountState.SignedIn);
 
-        ApplyListenBrainzBusyState();
+        if (account is AccountState.SignedIn { Username: var username })
+        {
+            LastfmUsernameText.Text = username;
+            ProfileLink.NavigateUri = new Uri($"https://www.last.fm/user/{Uri.EscapeDataString(username)}");
+        }
     }
 
-    private void ApplyListenBrainzBusyState()
+    private void RenderListenBrainz()
     {
-        var connecting = _isConnectingListenBrainz;
-        ListenBrainzConnectProgress.IsActive = connecting;
-        ListenBrainzConnectProgress.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
+        var username = Scrobbler?.ListenBrainzUsername;
+        ListenBrainzExpander.Description = username is null
+            ? Localized.Get("ListenBrainzNotConnected")
+            : Localized.Format("ListenBrainzConnectedAs", username);
+        ListenBrainzTokenPanel.Visibility = VisibleWhen(username is null);
+        ListenBrainzDisconnectButton.Visibility = VisibleWhen(username is not null);
 
-        var editable = Scrobbler is not null && !connecting;
+        ListenBrainzConnectProgress.IsActive = _isConnectingListenBrainz;
+        var editable = Scrobbler is not null && !_isConnectingListenBrainz;
         ListenBrainzTokenBox.IsEnabled = editable;
         ListenBrainzConnectButton.IsEnabled = editable;
         ListenBrainzDisconnectButton.IsEnabled = editable;
@@ -164,35 +119,17 @@ public sealed partial class SettingsPage : Page
     private void ShowListenBrainzError(string? message)
     {
         ListenBrainzErrorText.Text = message ?? "";
-        ListenBrainzErrorText.Visibility = string.IsNullOrWhiteSpace(message)
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        ListenBrainzErrorText.Visibility = VisibleWhen(!string.IsNullOrWhiteSpace(message));
     }
 
-    private void RefreshStartupToggle()
+    private void RenderScrobbleTiming()
     {
-        _updatingStartupToggle = true;
-        try
-        {
-            StartupToggle.IsOn = StartupRegistration.IsEnabled();
-        }
-        finally
-        {
-            _updatingStartupToggle = false;
-        }
-    }
-
-    private void RefreshScrobbleTiming()
-    {
+        ScrobbleAfterCard.IsEnabled = Scrobbler is not null;
+        ScrobbleCapCard.IsEnabled = Scrobbler is not null;
         if (Scrobbler is null)
         {
-            ScrobblePercentCombo.IsEnabled = false;
-            ScrobbleCapToggle.IsEnabled = false;
             return;
         }
-
-        ScrobblePercentCombo.IsEnabled = true;
-        ScrobbleCapToggle.IsEnabled = true;
 
         var rules = Scrobbler.ScrobbleRules;
         var index = Array.IndexOf(ScrobblePercentChoices, rules.Percent);
@@ -211,37 +148,34 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void ApplyScrobbleTiming()
+    private void RefreshStartupToggle()
     {
-        if (_updatingScrobbleTiming || Scrobbler is null)
+        _updatingStartupToggle = true;
+        try
         {
-            return;
+            StartupToggle.IsOn = StartupRegistration.IsEnabled();
         }
-
-        var index = ScrobblePercentCombo.SelectedIndex;
-        if (index < 0 || index >= ScrobblePercentChoices.Length)
+        finally
         {
-            return;
+            _updatingStartupToggle = false;
         }
-
-        var rules = new ScrobbleRules(ScrobblePercentChoices[index], ScrobbleCapToggle.IsOn);
-        if (rules == Scrobbler.ScrobbleRules)
-        {
-            return;
-        }
-
-        Scrobbler.ScrobbleRules = rules;
     }
 
-    // ---- Handlers ----
-
-    private void OnSignInClick(object sender, RoutedEventArgs e)
+    private void RenderAbout()
     {
-        if (Scrobbler is not null)
-        {
-            _ = Scrobbler.StartSignInAsync();
-        }
+        // Without the native library there is no core version to ask for.
+        var core = Scrobbler is null ? "—" : ScrovaFfiMethods.CoreVersion();
+        var app = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "—";
+        AboutCard.Description = Localized.Format("AboutVersion", app, core);
     }
+
+    private static Visibility VisibleWhen(bool condition) =>
+        condition ? Visibility.Visible : Visibility.Collapsed;
+
+    // ---- Last.fm ----
+
+    private void OnSignInClick(object sender, RoutedEventArgs e) =>
+        _ = Scrobbler?.StartSignInAsync();
 
     private void OnReopenApprovalClick(object sender, RoutedEventArgs e) =>
         Scrobbler?.ReopenApprovalPage();
@@ -251,34 +185,37 @@ public sealed partial class SettingsPage : Page
 
     private async void OnSignOutClick(object sender, RoutedEventArgs e)
     {
-        if (Scrobbler is null)
-        {
-            return;
-        }
-
-        if (Content?.XamlRoot is not { } xamlRoot)
-        {
-            Scrobbler.SignOut();
-            return;
-        }
-
         var dialog = new ContentDialog
         {
-            Title = "Sign out of Last.fm?",
-            Content = "Scrobbles that are waiting to send stay on this device.",
-            PrimaryButtonText = "Sign out",
-            CloseButtonText = "Cancel",
+            Title = Localized.Get("SignOutTitle"),
+            Content = Localized.Get("SignOutBody"),
+            PrimaryButtonText = Localized.Get("SignOutConfirm"),
+            CloseButtonText = Localized.Get("Cancel"),
             DefaultButton = ContentDialogButton.Close,
-            XamlRoot = xamlRoot,
+            XamlRoot = XamlRoot,
         };
 
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
-            Scrobbler.SignOut();
+            Scrobbler?.SignOut();
         }
     }
 
-    private async void OnListenBrainzConnectClick(object sender, RoutedEventArgs e)
+    // ---- ListenBrainz ----
+
+    private void OnListenBrainzTokenKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            _ = ConnectListenBrainzAsync();
+        }
+    }
+
+    private void OnListenBrainzConnectClick(object sender, RoutedEventArgs e) =>
+        _ = ConnectListenBrainzAsync();
+
+    private async Task ConnectListenBrainzAsync()
     {
         if (Scrobbler is null || _isConnectingListenBrainz)
         {
@@ -287,12 +224,12 @@ public sealed partial class SettingsPage : Page
 
         _isConnectingListenBrainz = true;
         ShowListenBrainzError(null);
-        ApplyListenBrainzBusyState();
+        RenderListenBrainz();
 
         var result = ListenBrainzConnectResult.NetworkError;
         try
         {
-            result = await Scrobbler.ConnectListenBrainzAsync(ListenBrainzTokenBox.Password ?? "");
+            result = await Scrobbler.ConnectListenBrainzAsync(ListenBrainzTokenBox.Password);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -301,46 +238,49 @@ public sealed partial class SettingsPage : Page
         finally
         {
             _isConnectingListenBrainz = false;
-            ApplyListenBrainzBusyState();
+            RenderListenBrainz();
         }
 
-        switch (result)
+        if (result == ListenBrainzConnectResult.Connected)
         {
-            case ListenBrainzConnectResult.Connected:
-                ListenBrainzTokenBox.Password = "";
-                ShowListenBrainzError(null);
-                break;
-
-            case ListenBrainzConnectResult.InvalidToken:
-                ShowListenBrainzError("That token was not accepted.");
-                break;
-
-            default:
-                ShowListenBrainzError("Could not reach ListenBrainz.");
-                break;
+            ListenBrainzTokenBox.Password = "";
         }
+
+        ShowListenBrainzError(result switch
+        {
+            ListenBrainzConnectResult.Connected => null,
+            ListenBrainzConnectResult.InvalidToken => Localized.Get("ListenBrainzInvalidToken"),
+            _ => Localized.Get("ListenBrainzUnreachable"),
+        });
     }
 
-    private void OnListenBrainzDisconnectClick(object sender, RoutedEventArgs e)
-    {
+    private void OnListenBrainzDisconnectClick(object sender, RoutedEventArgs e) =>
         Scrobbler?.DisconnectListenBrainz();
-    }
 
-    private void OnSendNowClick(object sender, RoutedEventArgs e)
+    // ---- Scrobble timing ----
+
+    private void OnScrobblePercentChanged(object sender, SelectionChangedEventArgs e) =>
+        ApplyScrobbleTiming();
+
+    private void OnScrobbleCapToggled(object sender, RoutedEventArgs e) =>
+        ApplyScrobbleTiming();
+
+    private void ApplyScrobbleTiming()
     {
-        if (Scrobbler is not null)
+        var index = ScrobblePercentCombo.SelectedIndex;
+        if (_updatingScrobbleTiming || Scrobbler is null || index < 0)
         {
-            _ = Scrobbler.FlushAsync();
+            return;
+        }
+
+        var rules = new ScrobbleRules(ScrobblePercentChoices[index], ScrobbleCapToggle.IsOn);
+        if (rules != Scrobbler.ScrobbleRules)
+        {
+            Scrobbler.ScrobbleRules = rules;
         }
     }
 
-    private void OnRetryFailedClick(object sender, RoutedEventArgs e)
-    {
-        if (Scrobbler is not null)
-        {
-            _ = Scrobbler.RetryFailedAsync();
-        }
-    }
+    // ---- Startup ----
 
     private void OnStartupToggled(object sender, RoutedEventArgs e)
     {
@@ -352,21 +292,14 @@ public sealed partial class SettingsPage : Page
         try
         {
             StartupRegistration.SetEnabled(StartupToggle.IsOn);
-            StartupNoticeText.Visibility = Visibility.Collapsed;
-            StartupNoticeText.Text = "";
+            StartupNoticeBar.IsOpen = false;
         }
         catch (Exception ex)
         {
             AppLog.Error("startup.set", ex);
-            StartupNoticeText.Text = $"Could not update startup setting: {ex.Message}";
-            StartupNoticeText.Visibility = Visibility.Visible;
+            StartupNoticeBar.Message = Localized.Format("StartupFailed", ex.Message);
+            StartupNoticeBar.IsOpen = true;
             RefreshStartupToggle();
         }
     }
-
-    private void OnScrobblePercentChanged(object sender, SelectionChangedEventArgs e) =>
-        ApplyScrobbleTiming();
-
-    private void OnScrobbleCapToggled(object sender, RoutedEventArgs e) =>
-        ApplyScrobbleTiming();
 }

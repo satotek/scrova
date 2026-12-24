@@ -2,148 +2,105 @@
 <Page
     x:Class="Scrova.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="using:Scrova.Controls"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls">
 
-    <Grid>
-        <ScrollViewer
-            HorizontalScrollBarVisibility="Disabled"
-            VerticalScrollBarVisibility="Auto">
-            <StackPanel Padding="16,12,16,24" Spacing="20">
+    <Page.Resources>
+        <Style
+            x:Key="SectionHeaderStyle"
+            BasedOn="{StaticResource BodyStrongTextBlockStyle}"
+            TargetType="TextBlock">
+            <Setter Property="Margin" Value="1,20,0,4" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+    </Page.Resources>
 
-                <!-- Last.fm Account -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="16,0,16,24" Spacing="4">
+
+            <TextBlock x:Uid="SectionAccounts" Style="{StaticResource SectionHeaderStyle}" />
+
+            <InfoBar
+                x:Name="AccountNoticeBar"
+                IsClosable="False"
+                IsOpen="False" />
+
+            <app:CompactSettingsCard
+                x:Name="LastfmSignedOutCard"
+                x:Uid="LastfmSignedOutCard"
+                Header="Last.fm">
+                <app:CompactSettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE77B;" />
+                </app:CompactSettingsCard.HeaderIcon>
+                <Button
+                    x:Name="SignInButton"
+                    x:Uid="SignIn"
+                    Click="OnSignInClick"
+                    Style="{StaticResource AccentButtonStyle}" />
+            </app:CompactSettingsCard>
+
+            <controls:SettingsCard
+                x:Name="LastfmApprovalCard"
+                ContentAlignment="Vertical"
+                Visibility="Collapsed">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE77B;" />
+                </controls:SettingsCard.HeaderIcon>
                 <StackPanel Spacing="8">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Last.fm account" />
-
-                    <Border
-                        Padding="16"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                        <StackPanel Spacing="12">
-                            <!-- Signed out -->
-                            <Grid x:Name="SignedOutPanel" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <FontIcon
-                                    VerticalAlignment="Center"
-                                    FontSize="20"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Glyph="&#xE77B;" />
-
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="Not signed in" />
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                        Text="Sign in to scrobble what you play."
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
-
-                                <Button
-                                    x:Name="SignInButton"
-                                    Grid.Column="2"
-                                    VerticalAlignment="Center"
-                                    Click="OnSignInClick"
-                                    Content="Sign in"
-                                    Style="{StaticResource AccentButtonStyle}" />
-                            </Grid>
-
-                            <!-- Awaiting browser approval -->
-                            <StackPanel
-                                x:Name="AwaitingApprovalPanel"
-                                Spacing="12"
-                                Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <ProgressRing
-                                        Width="20"
-                                        Height="20"
-                                        IsActive="True" />
-                                    <TextBlock
-                                        VerticalAlignment="Center"
-                                        Text="Approve Scrova on Last.fm in your browser"
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Click="OnReopenApprovalClick" Content="Open approval page again" />
-                                    <Button Click="OnCancelSignInClick" Content="Cancel" />
-                                </StackPanel>
-                            </StackPanel>
-
-                            <!-- Signed in -->
-                            <Grid
-                                x:Name="SignedInPanel"
-                                ColumnSpacing="12"
-                                Visibility="Collapsed">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <FontIcon
-                                    VerticalAlignment="Center"
-                                    FontSize="20"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Glyph="&#xE77B;" />
-
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock x:Name="UsernameText" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <HyperlinkButton
-                                        x:Name="ProfileLink"
-                                        Padding="0"
-                                        Content="Open Last.fm profile" />
-                                </StackPanel>
-
-                                <Button
-                                    Grid.Column="2"
-                                    VerticalAlignment="Center"
-                                    Click="OnSignOutClick"
-                                    Content="Sign out" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <InfoBar
-                        x:Name="AccountNoticeBar"
-                        IsClosable="False"
-                        IsOpen="False"
-                        Severity="Informational" />
+                    <ProgressBar IsIndeterminate="True" />
+                    <Button
+                        x:Uid="ReopenApproval"
+                        HorizontalAlignment="Stretch"
+                        Click="OnReopenApprovalClick" />
+                    <Button
+                        x:Uid="CancelSignIn"
+                        HorizontalAlignment="Stretch"
+                        Click="OnCancelSignInClick" />
                 </StackPanel>
+            </controls:SettingsCard>
 
-                <!-- ListenBrainz Account -->
-                <StackPanel Spacing="8">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="ListenBrainz" />
+            <app:CompactSettingsCard
+                x:Name="LastfmSignedInCard"
+                Header="Last.fm"
+                Visibility="Collapsed">
+                <app:CompactSettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE77B;" />
+                </app:CompactSettingsCard.HeaderIcon>
+                <app:CompactSettingsCard.Description>
+                    <StackPanel>
+                        <TextBlock x:Name="LastfmUsernameText" TextWrapping="Wrap" />
+                        <HyperlinkButton
+                            x:Name="ProfileLink"
+                            x:Uid="ProfileLink"
+                            Padding="0"
+                            FontSize="12" />
+                    </StackPanel>
+                </app:CompactSettingsCard.Description>
+                <Button x:Uid="SignOut" Click="OnSignOutClick" />
+            </app:CompactSettingsCard>
 
-                    <Border
-                        Padding="16"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
+            <controls:SettingsExpander x:Name="ListenBrainzExpander" Header="ListenBrainz">
+                <controls:SettingsExpander.HeaderIcon>
+                    <FontIcon Glyph="&#xE8D6;" />
+                </controls:SettingsExpander.HeaderIcon>
+                <controls:SettingsExpander.Items>
+                    <controls:SettingsCard ContentAlignment="Left">
                         <StackPanel Spacing="12">
-                            <!-- Disconnected -->
-                            <StackPanel
-                                x:Name="ListenBrainzDisconnectedPanel"
-                                Spacing="12">
-                                <TextBlock
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="Also send your plays to ListenBrainz, an open, non-profit listening history. Listens on ListenBrainz are public."
-                                    TextWrapping="Wrap" />
-                                <HyperlinkButton
-                                    Padding="0"
-                                    Content="Get your token"
-                                    NavigateUri="https://listenbrainz.org/settings/" />
+                            <TextBlock
+                                x:Uid="ListenBrainzAbout"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                TextWrapping="Wrap" />
+
+                            <StackPanel x:Name="ListenBrainzTokenPanel" Spacing="8">
                                 <PasswordBox
                                     x:Name="ListenBrainzTokenBox"
-                                    Header="User token" />
+                                    x:Uid="ListenBrainzToken"
+                                    KeyDown="OnListenBrainzTokenKeyDown" />
                                 <TextBlock
                                     x:Name="ListenBrainzErrorText"
+                                    AutomationProperties.LiveSetting="Assertive"
                                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                     Style="{StaticResource CaptionTextBlockStyle}"
                                     TextWrapping="Wrap"
@@ -151,152 +108,72 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button
                                         x:Name="ListenBrainzConnectButton"
+                                        x:Uid="ListenBrainzConnect"
                                         Click="OnListenBrainzConnectClick"
-                                        Content="Connect"
                                         Style="{StaticResource AccentButtonStyle}" />
+                                    <HyperlinkButton
+                                        x:Uid="ListenBrainzGetToken"
+                                        NavigateUri="https://listenbrainz.org/settings/" />
                                     <ProgressRing
                                         x:Name="ListenBrainzConnectProgress"
                                         Width="20"
                                         Height="20"
-                                        IsActive="False"
-                                        Visibility="Collapsed" />
+                                        IsActive="False" />
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- Connected -->
-                            <Grid
-                                x:Name="ListenBrainzConnectedPanel"
-                                ColumnSpacing="12"
-                                Visibility="Collapsed">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <FontIcon
-                                    VerticalAlignment="Center"
-                                    FontSize="20"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Glyph="&#xE77B;" />
-
-                                <TextBlock
-                                    x:Name="ListenBrainzUsernameText"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    TextWrapping="Wrap" />
-
-                                <Button
-                                    x:Name="ListenBrainzDisconnectButton"
-                                    Grid.Column="2"
-                                    VerticalAlignment="Center"
-                                    Click="OnListenBrainzDisconnectClick"
-                                    Content="Disconnect" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <!-- Sending Queue -->
-                <StackPanel Spacing="8">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Sending" />
-
-                    <Border
-                        Padding="16"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                        <StackPanel Spacing="10">
-                            <TextBlock x:Name="PendingCountText" Text="Waiting to send: 0" />
-                            <TextBlock
-                                x:Name="FailedCountText"
-                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                Visibility="Collapsed" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button
-                                    x:Name="SendNowButton"
-                                    Click="OnSendNowClick"
-                                    Content="Send now" />
-                                <Button
-                                    x:Name="RetryFailedButton"
-                                    Click="OnRetryFailedClick"
-                                    Content="Retry failed"
-                                    Visibility="Collapsed" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <!-- Scrobble timing -->
-                <StackPanel Spacing="8">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Scrobble timing" />
-
-                    <Border
-                        Padding="16"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                        <StackPanel Spacing="12">
-                            <ComboBox
-                                x:Name="ScrobblePercentCombo"
-                                Header="Scrobble after"
-                                SelectionChanged="OnScrobblePercentChanged">
-                                <ComboBoxItem Content="50% (Last.fm default)" />
-                                <ComboBoxItem Content="60% of the track" />
-                                <ComboBoxItem Content="70% of the track" />
-                                <ComboBoxItem Content="80% of the track" />
-                                <ComboBoxItem Content="90% of the track" />
-                            </ComboBox>
-                            <ToggleSwitch
-                                x:Name="ScrobbleCapToggle"
-                                Header="Or after 4 minutes"
-                                OffContent="Off"
-                                OnContent="On"
-                                Toggled="OnScrobbleCapToggled" />
-                        </StackPanel>
-                    </Border>
-
-                    <TextBlock
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="Tracks of 30 seconds or less are never scrobbled. Plays recovered from history are sent as they are, since how much of them you heard is unknown."
-                        TextWrapping="Wrap" />
-                </StackPanel>
-
-                <!-- Startup -->
-                <StackPanel Spacing="8">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Startup" />
-
-                    <Border
-                        Padding="16"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                        <StackPanel Spacing="6">
-                            <ToggleSwitch
-                                x:Name="StartupToggle"
-                                Header="Start at sign-in"
-                                OffContent="Off"
-                                OnContent="On"
-                                Toggled="OnStartupToggled" />
-                            <TextBlock
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="Scrova starts minimized to the system tray and keeps scrobbling in the background."
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                x:Name="StartupNoticeText"
-                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                TextWrapping="Wrap"
+                            <Button
+                                x:Name="ListenBrainzDisconnectButton"
+                                x:Uid="ListenBrainzDisconnect"
+                                Click="OnListenBrainzDisconnectClick"
                                 Visibility="Collapsed" />
                         </StackPanel>
-                    </Border>
-                </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
-    </Grid>
+                    </controls:SettingsCard>
+                </controls:SettingsExpander.Items>
+            </controls:SettingsExpander>
+
+            <TextBlock x:Uid="SectionScrobbling" Style="{StaticResource SectionHeaderStyle}" />
+
+            <controls:SettingsCard
+                x:Name="ScrobbleAfterCard"
+                x:Uid="ScrobbleAfterCard"
+                ContentAlignment="Vertical">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE916;" />
+                </controls:SettingsCard.HeaderIcon>
+                <ComboBox
+                    x:Name="ScrobblePercentCombo"
+                    HorizontalAlignment="Stretch"
+                    SelectionChanged="OnScrobblePercentChanged" />
+            </controls:SettingsCard>
+
+            <app:CompactSettingsCard x:Name="ScrobbleCapCard" x:Uid="ScrobbleCapCard">
+                <app:CompactSettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE823;" />
+                </app:CompactSettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="ScrobbleCapToggle" Toggled="OnScrobbleCapToggled" />
+            </app:CompactSettingsCard>
+
+            <TextBlock x:Uid="SectionGeneral" Style="{StaticResource SectionHeaderStyle}" />
+
+            <app:CompactSettingsCard x:Name="StartupCard" x:Uid="StartupCard">
+                <app:CompactSettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE7E8;" />
+                </app:CompactSettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="StartupToggle" Toggled="OnStartupToggled" />
+            </app:CompactSettingsCard>
+
+            <InfoBar
+                x:Name="StartupNoticeBar"
+                IsClosable="False"
+                IsOpen="False"
+                Severity="Error" />
+
+            <controls:SettingsCard x:Name="AboutCard" x:Uid="AboutCard">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE946;" />
+                </controls:SettingsCard.HeaderIcon>
+            </controls:SettingsCard>
+        </StackPanel>
+    </ScrollViewer>
 </Page>
