@@ -13,6 +13,14 @@ public partial class App : Application
         Localized.ApplyToCore();
         InitializeComponent();
         UnhandledException += (_, e) => AppLog.Error("app.unhandled", e.Exception);
+
+        // Sends and refreshes run without anyone awaiting them; this is the only trace of one
+        // that failed outside its own error handling.
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppLog.Error("task.unobserved", e.Exception);
+            e.SetObserved();
+        };
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
