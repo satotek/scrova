@@ -185,8 +185,8 @@ public sealed partial class SettingsPage : Page
         {
             Title = Localized.Get("SignOutTitle"),
             Content = Localized.Get("SignOutBody"),
-            PrimaryButtonText = Localized.Get("SignOutConfirm"),
-            CloseButtonText = Localized.Get("Cancel"),
+            PrimaryButtonText = Localized.Get("SignOut/Content"),
+            CloseButtonText = Localized.Get("Cancel/Content"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot,
         };

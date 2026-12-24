@@ -63,7 +63,7 @@
   <data name="ApprovalDetail" xml:space="preserve">
     <value>Scrova signs in once you allow access in the browser.</value>
   </data>
-  <data name="OpenSettings" xml:space="preserve">
+  <data name="OpenSettings.Content" xml:space="preserve">
     <value>Open Settings</value>
   </data>
   <data name="FailedOne" xml:space="preserve">
@@ -72,7 +72,7 @@
   <data name="FailedMany" xml:space="preserve">
     <value>{0} scrobbles were not sent</value>
   </data>
-  <data name="Retry" xml:space="preserve">
+  <data name="Retry.Content" xml:space="preserve">
     <value>Retry</value>
   </data>
   <data name="LastScrobbled.Text" xml:space="preserve">
@@ -147,19 +147,13 @@
   <data name="ReopenApproval.Content" xml:space="preserve">
     <value>Open approval page again</value>
   </data>
-  <data name="CancelSignIn.Content" xml:space="preserve">
-    <value>Cancel</value>
-  </data>
-  <data name="Cancel" xml:space="preserve">
+  <data name="Cancel.Content" xml:space="preserve">
     <value>Cancel</value>
   </data>
   <data name="ProfileLink.Content" xml:space="preserve">
     <value>Open Last.fm profile</value>
   </data>
   <data name="SignOut.Content" xml:space="preserve">
-    <value>Sign out</value>
-  </data>
-  <data name="SignOutConfirm" xml:space="preserve">
     <value>Sign out</value>
   </data>
   <data name="SignOutTitle" xml:space="preserve">

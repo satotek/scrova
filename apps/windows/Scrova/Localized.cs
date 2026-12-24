@@ -10,6 +10,10 @@ internal static class Localized
 {
     private static readonly ResourceLoader Loader = new();
 
+    /// <param name="key">
+    /// The name in the resource file. A name with a dot, which belongs to an <c>x:Uid</c>, is
+    /// looked up with a slash instead: <c>Cancel.Content</c> is <c>Cancel/Content</c>.
+    /// </param>
     public static string Get(string key) => Find(key) ?? key;
 
     public static string Format(string key, params object[] args) =>

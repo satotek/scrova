@@ -32,8 +32,6 @@ public sealed partial class NowPlayingPage : Page
     {
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
-        RetryFailedButton.Content = Localized.Get("Retry");
-        NoticeSettingsButton.Content = Localized.Get("OpenSettings");
         AutomationProperties.SetName(PlaybackProgress, Localized.Get("ScrobbleProgress"));
         AutomationProperties.SetHelpText(LastScrobbledCard, Localized.Get("ShowsHistory"));
 

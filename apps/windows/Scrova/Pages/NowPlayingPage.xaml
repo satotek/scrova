@@ -48,7 +48,10 @@
                     IsClosable="False"
                     IsOpen="False">
                     <InfoBar.ActionButton>
-                        <Button x:Name="NoticeSettingsButton" Click="OnOpenSettingsClick" />
+                        <Button
+                            x:Name="NoticeSettingsButton"
+                            x:Uid="OpenSettings"
+                            Click="OnOpenSettingsClick" />
                     </InfoBar.ActionButton>
                 </InfoBar>
 
@@ -146,7 +149,10 @@
                     IsClosable="False"
                     IsOpen="False">
                     <InfoBar.ActionButton>
-                        <Button x:Name="RetryFailedButton" Click="OnRetryFailedClick" />
+                        <Button
+                            x:Name="RetryFailedButton"
+                            x:Uid="Retry"
+                            Click="OnRetryFailedClick" />
                     </InfoBar.ActionButton>
                 </InfoBar>
 

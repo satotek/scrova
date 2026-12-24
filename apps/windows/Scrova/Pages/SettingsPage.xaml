@@ -54,7 +54,7 @@
                         HorizontalAlignment="Stretch"
                         Click="OnReopenApprovalClick" />
                     <Button
-                        x:Uid="CancelSignIn"
+                        x:Uid="Cancel"
                         HorizontalAlignment="Stretch"
                         Click="OnCancelSignInClick" />
                 </StackPanel>

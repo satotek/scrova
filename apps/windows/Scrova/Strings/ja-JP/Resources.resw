@@ -63,7 +63,7 @@
   <data name="ApprovalDetail" xml:space="preserve">
     <value>ブラウザでアクセスを許可すると、Scrovaがサインインします。</value>
   </data>
-  <data name="OpenSettings" xml:space="preserve">
+  <data name="OpenSettings.Content" xml:space="preserve">
     <value>設定を開く</value>
   </data>
   <data name="FailedOne" xml:space="preserve">
@@ -72,7 +72,7 @@
   <data name="FailedMany" xml:space="preserve">
     <value>{0}件のScrobbleを送信できませんでした</value>
   </data>
-  <data name="Retry" xml:space="preserve">
+  <data name="Retry.Content" xml:space="preserve">
     <value>再試行</value>
   </data>
   <data name="LastScrobbled.Text" xml:space="preserve">
@@ -147,19 +147,13 @@
   <data name="ReopenApproval.Content" xml:space="preserve">
     <value>承認ページをもう一度開く</value>
   </data>
-  <data name="CancelSignIn.Content" xml:space="preserve">
-    <value>キャンセル</value>
-  </data>
-  <data name="Cancel" xml:space="preserve">
+  <data name="Cancel.Content" xml:space="preserve">
     <value>キャンセル</value>
   </data>
   <data name="ProfileLink.Content" xml:space="preserve">
     <value>Last.fmのプロフィールを開く</value>
   </data>
   <data name="SignOut.Content" xml:space="preserve">
-    <value>サインアウト</value>
-  </data>
-  <data name="SignOutConfirm" xml:space="preserve">
     <value>サインアウト</value>
   </data>
   <data name="SignOutTitle" xml:space="preserve">
