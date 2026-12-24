@@ -1006,9 +1006,8 @@ public sealed class ScrovaService : IDisposable
             disposable.Dispose();
         }
 
-        // The account gates stay undisposed: calls that are still running pass through them, and
-        // a SemaphoreSlim holds nothing to free unless its wait handle is used.
-        _flushGate.Dispose();
+        // The gates stay undisposed: a sign-in or a send that is still running releases them when
+        // it ends, and a SemaphoreSlim holds nothing to free unless its wait handle is used.
         StateChanged = null;
     }
 }

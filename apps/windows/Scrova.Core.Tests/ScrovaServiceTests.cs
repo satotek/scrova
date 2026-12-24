@@ -166,6 +166,24 @@ public sealed class ScrovaServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task QuittingDuringASendLetsItEnd()
+    {
+        var sending = new TaskCompletionSource<FlushReport>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fake = new FakeScrova { OnFlushAsync = () => sending.Task };
+        var service = new ScrovaService(
+            fake,
+            new InMemorySessionStore(new LastfmSession("alice", "sk")),
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"));
+        var flush = service.FlushAsync();
+
+        service.Dispose();
+        sending.SetResult(new FlushReport(1, 0, 0, 0, 0));
+
+        await flush.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public async Task RetryFailedRequeuesAndFlushesWhenSignedIn()
     {
         var fake = new FakeScrova { RetryFailedResult = 2 };
@@ -815,6 +833,7 @@ public sealed class ScrovaServiceTests : IDisposable
         public Func<string, LastfmAccount>? OnCompleteAuthorization { get; set; }
         public Func<string, ListenBrainzAccount>? OnValidateListenBrainzToken { get; set; }
         public Func<FlushReport>? OnFlush { get; set; }
+        public Func<Task<FlushReport>>? OnFlushAsync { get; set; }
         public Func<PlaybackEvent, EngineOutput[]>? OnPlaybackEvent { get; set; }
         public Action? OnUpdateNowPlaying { get; set; }
         public ScrobbleRules Rules { get; private set; } = ScrobbleTiming.LastfmDefault;
@@ -852,6 +871,11 @@ public sealed class ScrovaServiceTests : IDisposable
         public Task<FlushReport> Flush()
         {
             FlushCalls++;
+            if (OnFlushAsync is not null)
+            {
+                return OnFlushAsync();
+            }
+
             if (OnFlush is not null)
             {
                 return Task.FromResult(OnFlush());
