@@ -8,8 +8,10 @@ Rust コア（`scrova-ffi`）へ繋いで Last.fm と ListenBrainz へ Scrobble 
 
 - **`Scrova.Core/`**（`net10.0`、WinUI 非依存）
   - `Generated/`: `uniffi-bindgen-cs` が生成する UniFFI C# バインディング（コミットしない）
-  - `ScrovaService`: 再生スナップショットの投入、Now Playing 更新、Last.fm Desktop 認証のポーリング、
-    Scrobble 直後・5 分周期・ネットワーク復帰時の `flush`、失敗分リトライ（`retry_failed`）を束ねる
+  - `ScrovaService`: アプリが使う窓口。再生スナップショットの投入、Now Playing 更新、Scrobble のタイミングを受け持ち、次の 3 つを束ねる
+    - `LastfmAccountController`: Last.fm Desktop 認証（承認待ちのポーリング）とセッション
+    - `ListenBrainzAccountController`: ListenBrainz のトークンの検証と保存
+    - `QueueFlusher`: Scrobble 直後・5 分周期・ネットワーク復帰時の `flush`、失敗分リトライ（`retry_failed`）
   - `DpapiSessionStore`: Last.fm の Session Key と ListenBrainz のトークンを `ProtectedData`
     （`DataProtectionScope.CurrentUser`）で暗号化し、`%LOCALAPPDATA%\Scrova` の `lastfm-session.bin` と
     `listenbrainz-session.bin` に保存（テストではメモリ上の実装に差し替え）

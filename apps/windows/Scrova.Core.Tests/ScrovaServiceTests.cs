@@ -512,13 +512,13 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         Assert.Equal(
             "Connect Last.fm or ListenBrainz to send scrobbles.",
-            ScrovaService.DescribeError(new ScrovaException.NotSignedIn()));
+            ErrorText.Describe(new ScrovaException.NotSignedIn()));
         Assert.Equal(
             "ListenBrainz rejected your token. Paste a new one in Settings.",
-            ScrovaService.DescribeError(new ScrovaException.ListenBrainzTokenInvalid()));
+            ErrorText.Describe(new ScrovaException.ListenBrainzTokenInvalid()));
         Assert.Equal(
             "ListenBrainz error 503: unavailable",
-            ScrovaService.DescribeError(new ScrovaException.ListenBrainz(503, "unavailable")));
+            ErrorText.Describe(new ScrovaException.ListenBrainz(503, "unavailable")));
     }
 
     [Fact]
@@ -526,14 +526,14 @@ public sealed class ScrovaServiceTests : IDisposable
     {
         Assert.Equal(
             "Scrova could not read or save its data on this device.",
-            ScrovaService.DescribeError(new ScrovaException.Storage("disk I/O error")));
+            ErrorText.Describe(new ScrovaException.Storage("disk I/O error")));
         Assert.Equal(
             "Something went wrong. The details are in Scrova's log.",
-            ScrovaService.DescribeError(new ScrovaException.Internal("decode failed")));
+            ErrorText.Describe(new ScrovaException.Internal("decode failed")));
         Assert.Equal(
             "Something went wrong. The details are in Scrova's log.",
-            ScrovaService.DescribeError(new InvalidOperationException("no path")));
-        Assert.DoesNotContain("Last.fm", ScrovaService.DescribeError(new ScrovaException.Network("offline")));
+            ErrorText.Describe(new InvalidOperationException("no path")));
+        Assert.DoesNotContain("Last.fm", ErrorText.Describe(new ScrovaException.Network("offline")));
     }
 
     [Fact]
