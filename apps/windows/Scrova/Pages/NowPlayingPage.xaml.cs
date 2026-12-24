@@ -167,35 +167,16 @@ public sealed partial class NowPlayingPage : Page
 
     private void RenderNotice()
     {
-        var (title, message, severity, offersSettings) = Scrobbler switch
-        {
-            null => ("", _services?.SetupFailure, InfoBarSeverity.Error, false),
-            { AccountNotice.Text: { } notice } => ("", notice, InfoBarSeverity.Warning, true),
-            { LastError: { } error } => ("", error, InfoBarSeverity.Warning, false),
-            { Account: AccountState.AwaitingApproval } =>
-                (Localized.Get("ApprovalTitle"), Localized.Get("ApprovalDetail"), InfoBarSeverity.Informational, true),
-            { CanSendScrobbles: false } =>
-                ("", Localized.Get("CoreNotConnected"), InfoBarSeverity.Informational, true),
-            _ => ("", null, InfoBarSeverity.Informational, false),
-        };
-
-        NoticeBar.Title = title;
-        NoticeSettingsButton.Visibility = VisibleWhen(offersSettings);
-        NoticeBar.Show(message, severity);
+        var notice = PageNotice.ForNowPlaying(NoticeState.From(Scrobbler, _services?.SetupFailure));
+        NoticeSettingsButton.Visibility = VisibleWhen(notice?.OffersSettings == true);
+        NoticeBar.Show(notice);
     }
 
     private void RenderFailed()
     {
-        var failed = Scrobbler?.FailedCount ?? 0;
+        var queue = QueueSummary.From(Scrobbler?.PendingCount ?? 0, Scrobbler?.FailedCount ?? 0);
         RetryFailedButton.IsEnabled = Scrobbler is { IsSending: false };
-        FailedBar.Show(
-            failed switch
-            {
-                0 => null,
-                1 => Localized.Get("FailedOne"),
-                _ => Localized.Format("FailedMany", failed),
-            },
-            InfoBarSeverity.Error);
+        FailedBar.Show(queue.FailedText, InfoBarSeverity.Error);
     }
 
     private async Task RenderLastScrobbledAsync()

@@ -77,23 +77,11 @@ public sealed partial class HistoryPage : Page
 
     private void RenderQueue()
     {
-        var pending = Scrobbler?.PendingCount ?? 0;
-        var failed = Scrobbler?.FailedCount ?? 0;
-
-        List<string> parts = [];
-        if (pending > 0)
-        {
-            parts.Add(Localized.Format("QueueWaiting", pending));
-        }
-        if (failed > 0)
-        {
-            parts.Add(Localized.Format("QueueNotSent", failed));
-        }
-
-        QueueText.Text = parts.Count > 0 ? string.Join(" · ", parts) : Localized.Get("QueueEmpty");
-        QueueActions.Visibility = VisibleWhen(parts.Count > 0);
-        SendNowButton.Visibility = VisibleWhen(pending > 0);
-        RetryFailedButton.Visibility = VisibleWhen(failed > 0);
+        var queue = QueueSummary.From(Scrobbler?.PendingCount ?? 0, Scrobbler?.FailedCount ?? 0);
+        QueueText.Text = queue.Text;
+        QueueActions.Visibility = VisibleWhen(queue.HasPending || queue.HasFailed);
+        SendNowButton.Visibility = VisibleWhen(queue.HasPending);
+        RetryFailedButton.Visibility = VisibleWhen(queue.HasFailed);
 
         var canSend = Scrobbler is { CanSendScrobbles: true, IsSending: false };
         SendNowButton.IsEnabled = canSend;

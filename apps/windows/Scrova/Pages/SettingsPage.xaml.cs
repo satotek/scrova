@@ -29,8 +29,8 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         NavigationCacheMode = NavigationCacheMode.Required;
 
-        LastfmApprovalCard.Header = Localized.Get("ApprovalTitle");
-        LastfmApprovalCard.Description = Localized.Get("ApprovalDetail");
+        LastfmApprovalCard.Header = LastfmApproval.PromptTitle;
+        LastfmApprovalCard.Description = LastfmApproval.PromptDetail;
         foreach (var percent in ScrobblePercentChoices)
         {
             ScrobblePercentCombo.Items.Add(Localized.Format(
@@ -70,19 +70,8 @@ public sealed partial class SettingsPage : Page
         RenderScrobbleTiming();
     }
 
-    private void RenderNotice()
-    {
-        var (message, severity) = Scrobbler switch
-        {
-            null => (_services?.SetupFailure, InfoBarSeverity.Error),
-            { AccountNotice.Text: { } notice } => (notice, InfoBarSeverity.Warning),
-            { HasCredentials: false, Account: AccountState.SignedOut } =>
-                (LastfmCredentials.MissingCredentialsNotice, InfoBarSeverity.Informational),
-            _ => (null, InfoBarSeverity.Informational),
-        };
-
-        AccountNoticeBar.Show(message, severity);
-    }
+    private void RenderNotice() =>
+        AccountNoticeBar.Show(PageNotice.ForSettings(NoticeState.From(Scrobbler, _services?.SetupFailure)));
 
     private void RenderLastfm()
     {

@@ -22,6 +22,11 @@ public static class LastfmApproval
     /// <summary>Fast enough to feel immediate after approval, well below rate limits.</summary>
     public static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(3);
 
+    /// <summary>What to ask of the user while the approval page is open.</summary>
+    public static string PromptTitle => CoreText.Get(CoreText.ApprovalTitle);
+
+    public static string PromptDetail => CoreText.Get(CoreText.ApprovalDetail);
+
     public static async Task<LastfmAccount> WaitForSessionAsync(
         IScrova scrova,
         string token,

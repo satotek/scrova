@@ -57,19 +57,19 @@
   <data name="PlaybackPosition" xml:space="preserve">
     <value>再生位置</value>
   </data>
-  <data name="ApprovalTitle" xml:space="preserve">
+  <data name="CoreApprovalTitle" xml:space="preserve">
     <value>Last.fmでScrovaを承認してください</value>
   </data>
-  <data name="ApprovalDetail" xml:space="preserve">
+  <data name="CoreApprovalDetail" xml:space="preserve">
     <value>ブラウザでアクセスを許可すると、Scrovaがサインインします。</value>
   </data>
   <data name="OpenSettings.Content" xml:space="preserve">
     <value>設定を開く</value>
   </data>
-  <data name="FailedOne" xml:space="preserve">
+  <data name="CoreFailedOne" xml:space="preserve">
     <value>1件のScrobbleを送信できませんでした</value>
   </data>
-  <data name="FailedMany" xml:space="preserve">
+  <data name="CoreFailedMany" xml:space="preserve">
     <value>{0}件のScrobbleを送信できませんでした</value>
   </data>
   <data name="Retry.Content" xml:space="preserve">
@@ -99,22 +99,22 @@
   <data name="StatusNotSent" xml:space="preserve">
     <value>未送信</value>
   </data>
-  <data name="TimeJustNow" xml:space="preserve">
+  <data name="CoreTimeJustNow" xml:space="preserve">
     <value>たった今</value>
   </data>
-  <data name="TimeMinutesAgo" xml:space="preserve">
+  <data name="CoreTimeMinutesAgo" xml:space="preserve">
     <value>{0}分前</value>
   </data>
-  <data name="TimeHoursAgo" xml:space="preserve">
+  <data name="CoreTimeHoursAgo" xml:space="preserve">
     <value>{0}時間前</value>
   </data>
-  <data name="QueueEmpty" xml:space="preserve">
+  <data name="CoreQueueEmpty" xml:space="preserve">
     <value>送信待ちのScrobbleはありません</value>
   </data>
-  <data name="QueueWaiting" xml:space="preserve">
+  <data name="CoreQueueWaiting" xml:space="preserve">
     <value>送信待ち {0}件</value>
   </data>
-  <data name="QueueNotSent" xml:space="preserve">
+  <data name="CoreQueueNotSent" xml:space="preserve">
     <value>未送信 {0}件</value>
   </data>
   <data name="SendNow.Content" xml:space="preserve">

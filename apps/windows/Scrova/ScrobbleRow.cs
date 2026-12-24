@@ -27,7 +27,7 @@ public sealed partial class ScrobbleRow : INotifyPropertyChanged
     internal ScrobbleRow(ScrobbleWithCover scrobble, DateTimeOffset now)
     {
         (_record, ArtworkPath) = scrobble;
-        TimeText = DescribeTime(_record.StartedAt, now);
+        TimeText = ScrobbleAge.Describe(_record.StartedAt, now);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -68,7 +68,7 @@ public sealed partial class ScrobbleRow : INotifyPropertyChanged
 
     internal void Update(ScrobbleWithCover scrobble, DateTimeOffset now)
     {
-        var timeText = DescribeTime(scrobble.Record.StartedAt, now);
+        var timeText = ScrobbleAge.Describe(scrobble.Record.StartedAt, now);
         if (scrobble.Record == _record && scrobble.ArtworkPath == ArtworkPath && timeText == TimeText)
         {
             return;
@@ -82,24 +82,11 @@ public sealed partial class ScrobbleRow : INotifyPropertyChanged
     /// <summary>Recomputes only the age, which changes without the scrobble changing.</summary>
     internal void RefreshAge(DateTimeOffset now)
     {
-        var timeText = DescribeTime(_record.StartedAt, now);
+        var timeText = ScrobbleAge.Describe(_record.StartedAt, now);
         if (timeText != TimeText)
         {
             TimeText = timeText;
             PropertyChanged?.Invoke(this, TimeTextOnly);
         }
-    }
-
-    private static string DescribeTime(DateTime startedAtUtc, DateTimeOffset now)
-    {
-        var started = new DateTimeOffset(DateTime.SpecifyKind(startedAtUtc, DateTimeKind.Utc)).ToLocalTime();
-        var elapsed = now - started;
-        return elapsed switch
-        {
-            _ when elapsed < TimeSpan.FromMinutes(1) => Localized.Get("TimeJustNow"),
-            _ when elapsed < TimeSpan.FromHours(1) => Localized.Format("TimeMinutesAgo", (int)elapsed.TotalMinutes),
-            _ when elapsed < TimeSpan.FromDays(1) => Localized.Format("TimeHoursAgo", (int)elapsed.TotalHours),
-            _ => started.ToString("g"),
-        };
     }
 }

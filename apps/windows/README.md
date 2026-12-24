@@ -16,6 +16,7 @@ Rust コア（`scrova-ffi`）へ繋いで Last.fm と ListenBrainz へ Scrobble 
   - SQLite キューは `%LOCALAPPDATA%\Scrova\scrova.sqlite` に保存
   - `StartupRegistration`: アンパッケージ向けに `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` へ
     `--minimized` 付きで登録・解除
+  - `PageNotice` / `QueueSummary` / `ScrobbleAge` / `ScrobbleProgressReading`: 画面に何を出すかの判断。ページは描画だけを行う
   - `CoreText`: Core が画面へ渡す文言。英語を内蔵し、起動時にアプリが OS の言語へ差し替える
   - `ArtworkKey`: アートワークキャッシュのファイル名（Apple 版と同じキー）
   - `AppLog`: 握りつぶした例外を記録する小さなローテーションログ

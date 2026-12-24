@@ -30,6 +30,16 @@ public static class CoreText
     internal const string ScrobblesIn = "CoreScrobblesIn";
     internal const string TooShort = "CoreTooShort";
     internal const string MissingDetails = "CoreMissingDetails";
+    internal const string TimeJustNow = "CoreTimeJustNow";
+    internal const string TimeMinutesAgo = "CoreTimeMinutesAgo";
+    internal const string TimeHoursAgo = "CoreTimeHoursAgo";
+    internal const string QueueEmpty = "CoreQueueEmpty";
+    internal const string QueueWaiting = "CoreQueueWaiting";
+    internal const string QueueNotSent = "CoreQueueNotSent";
+    internal const string FailedOne = "CoreFailedOne";
+    internal const string FailedMany = "CoreFailedMany";
+    internal const string ApprovalTitle = "CoreApprovalTitle";
+    internal const string ApprovalDetail = "CoreApprovalDetail";
 
     public static IReadOnlyDictionary<string, string> English { get; } = new Dictionary<string, string>
     {
@@ -53,6 +63,16 @@ public static class CoreText
         [ScrobblesIn] = "Scrobbles in {0}",
         [TooShort] = "Too short to scrobble",
         [MissingDetails] = "Can't scrobble without a title and artist",
+        [TimeJustNow] = "Just now",
+        [TimeMinutesAgo] = "{0}m ago",
+        [TimeHoursAgo] = "{0}h ago",
+        [QueueEmpty] = "Nothing waiting to send",
+        [QueueWaiting] = "{0} waiting to send",
+        [QueueNotSent] = "{0} not sent",
+        [FailedOne] = "1 scrobble was not sent",
+        [FailedMany] = "{0} scrobbles were not sent",
+        [ApprovalTitle] = "Approve Scrova on Last.fm",
+        [ApprovalDetail] = "Scrova signs in once you allow access in the browser.",
     };
 
     private static IReadOnlyDictionary<string, string> _current = English;
