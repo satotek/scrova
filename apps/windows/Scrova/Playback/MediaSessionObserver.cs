@@ -17,7 +17,8 @@ namespace Scrova.Playback;
 /// <para>
 /// GSMTC raises its events on arbitrary threads and a session can disappear between two
 /// calls. All reads go through one serialized refresh loop, every WinRT call on a session
-/// is guarded, and a failure only resets the snapshot; the session manager stays alive.
+/// is guarded, and a failure only resets the snapshot until a retry succeeds; the session
+/// manager stays alive.
 /// </para>
 /// <para>
 /// <see cref="SnapshotChanged"/> is raised on a background thread, in order. UI code must
@@ -46,12 +47,18 @@ public sealed class MediaSessionObserver : IDisposable
     // Guards subscription state against Dispose (sync, never held across an await).
     private readonly object _sync = new();
     private readonly Timer _timelineTimer;
+    private readonly Timer _retryTimer;
 
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
     private int _dirty;
     private bool _timelineTimerRunning;
     private bool _disposed;
+
+    // What the last refresh could not read, and how many refreshes in a row failed. Only the
+    // refresh loop touches these.
+    private Dirty _unread;
+    private int _failures;
 
     // Last metadata read from _session; re-read only when MediaPropertiesChanged fires.
     // Its artwork array is reused by every timeline tick, so those snapshots compare by reference.
@@ -62,6 +69,7 @@ public sealed class MediaSessionObserver : IDisposable
     public MediaSessionObserver()
     {
         _timelineTimer = new Timer(_ => Request(Dirty.Timeline), null, Timeout.Infinite, Timeout.Infinite);
+        _retryTimer = new Timer(_ => Request(Dirty.Timeline), null, Timeout.Infinite, Timeout.Infinite);
     }
 
     /// <summary>Raised (off the UI thread) when the snapshot changes.</summary>
@@ -101,6 +109,7 @@ public sealed class MediaSessionObserver : IDisposable
 
             _disposed = true;
             _timelineTimer.Dispose();
+            _retryTimer.Dispose();
             DetachSession();
 
             if (_manager is not null)
@@ -169,35 +178,66 @@ public sealed class MediaSessionObserver : IDisposable
 
     private async Task RefreshAsync(Dirty dirty)
     {
-        if (dirty.HasFlag(Dirty.Session) && SwitchSessionIfNeeded())
-        {
-            dirty |= Dirty.Media | Dirty.Timeline;
-        }
-
-        var session = _session;
-        if (session is null)
-        {
-            Publish(MediaSessionSnapshot.Empty);
-            return;
-        }
-
+        _unread |= dirty;
         try
         {
-            if (dirty.HasFlag(Dirty.Media))
+            if (_unread.HasFlag(Dirty.Session))
             {
-                _media = await ReadMediaAsync(session, _media.Artwork).ConfigureAwait(false);
+                if (SwitchSessionIfNeeded())
+                {
+                    _unread |= Dirty.Media;
+                }
+
+                _unread &= ~Dirty.Session;
             }
 
-            Publish(BuildSnapshot(session, _media));
+            if (_session is not { } session)
+            {
+                Publish(MediaSessionSnapshot.Empty);
+            }
+            else
+            {
+                if (_unread.HasFlag(Dirty.Media))
+                {
+                    _media = await ReadMediaAsync(session, _media.Artwork).ConfigureAwait(false);
+                    _unread &= ~Dirty.Media;
+                }
+
+                Publish(BuildSnapshot(session, _media));
+            }
+
+            _unread = Dirty.None;
+            _failures = 0;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // Typically the session closed between the change event and our read
-            // (COMException / ObjectDisposedException / timeout). SessionsChanged or
-            // CurrentSessionChanged will follow, so just report no track for now.
-            AppLog.Error("gsmtc.read-session", ex);
-            _media = default;
-            Publish(MediaSessionSnapshot.Empty with { HasSession = true, SourceAppId = TryGetAppId(session) });
+            // A session that closed between the event and this read is followed by
+            // SessionsChanged, but a player that was only slow to answer is not followed by
+            // anything, and without a track the timeline timer stops too. So whatever is still
+            // unread is tried again; metadata that was read stays valid and is not read twice.
+            _failures++;
+            if (_failures == 1)
+            {
+                AppLog.Error("gsmtc.refresh", ex);
+            }
+
+            Publish(MediaSessionSnapshot.Empty with
+            {
+                HasSession = _session is not null,
+                SourceAppId = _session is { } failed ? TryGetAppId(failed) : null,
+            });
+            ScheduleRetry();
+        }
+    }
+
+    private void ScheduleRetry()
+    {
+        lock (_sync)
+        {
+            if (!_disposed)
+            {
+                _retryTimer.Change(RetryBackoff.DelayAfter(_failures), Timeout.InfiniteTimeSpan);
+            }
         }
     }
 
@@ -224,12 +264,14 @@ public sealed class MediaSessionObserver : IDisposable
                     target.TimelinePropertiesChanged += OnTimelinePropertiesChanged;
                     target.PlaybackInfoChanged += OnPlaybackInfoChanged;
                     _session = target;
+                    _failures = 0;
                 }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
+                catch
                 {
-                    AppLog.Error("gsmtc.subscribe", ex);
+                    // Undo whichever subscriptions succeeded; the retry attaches again.
                     _session = target;
                     DetachSession();
+                    throw;
                 }
             }
         }
@@ -250,31 +292,23 @@ public sealed class MediaSessionObserver : IDisposable
             return null;
         }
 
-        try
+        var current = manager.GetCurrentSession();
+        if (current is not null)
         {
-            var current = manager.GetCurrentSession();
-            if (current is not null)
-            {
-                return current;
-            }
-
-            GlobalSystemMediaTransportControlsSession? fallback = null;
-            foreach (var session in manager.GetSessions())
-            {
-                fallback ??= session;
-                if (TryGetStatus(session) == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
-                {
-                    return session;
-                }
-            }
-
-            return fallback;
+            return current;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+
+        GlobalSystemMediaTransportControlsSession? fallback = null;
+        foreach (var session in manager.GetSessions())
         {
-            AppLog.Error("gsmtc.list-sessions", ex);
-            return null;
+            fallback ??= session;
+            if (TryGetStatus(session) == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+            {
+                return session;
+            }
         }
+
+        return fallback;
     }
 
     /// <summary>Caller holds <see cref="_sync"/>.</summary>
