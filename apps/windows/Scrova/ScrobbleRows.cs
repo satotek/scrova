@@ -9,6 +9,10 @@ public sealed partial class ScrobbleRows : ObservableCollection<ScrobbleRow>
     /// Makes the rows match <paramref name="scrobbles"/> while keeping the row objects of
     /// scrobbles that are still listed.
     /// </summary>
+    /// <remarks>
+    /// Only handles new scrobbles at the top efficiently, because history is never reordered or
+    /// removed from. Any other difference still ends up right, but recreates the rows below it.
+    /// </remarks>
     internal void Sync(IReadOnlyList<ScrobbleWithCover> scrobbles)
     {
         var now = DateTimeOffset.Now;

@@ -467,6 +467,8 @@ public sealed class MediaSessionObserver : IDisposable
 
         // Many apps (Spotify among them) only push the timeline on seek / state change.
         // While playing, advance from the moment the app last reported it.
+        // One that never set the time reports the FILETIME epoch, 1601, and advancing from there
+        // would put every track at its end.
         var updated = timeline.LastUpdatedTime;
         if (state == PlaybackState.Playing && updated.Year >= 2000)
         {

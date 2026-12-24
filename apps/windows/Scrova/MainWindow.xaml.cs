@@ -53,7 +53,6 @@ public sealed partial class MainWindow : Window
         };
         Root.KeyboardAccelerators.Add(settingsAccelerator);
 
-        // Closing the window hides it to the system tray instead of exiting the process.
         AppWindow.Closing += (_, e) =>
         {
             if (!_isQuitting)

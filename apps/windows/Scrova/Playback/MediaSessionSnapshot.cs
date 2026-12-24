@@ -9,15 +9,12 @@ namespace Scrova.Playback;
 /// same cover into a new array does not count as a change.
 /// </summary>
 /// <param name="HasSession">Whether any media session exists at all.</param>
-/// <param name="Title">Track title, or null when the session reports none.</param>
 /// <param name="Artist">Track artist (falls back to the album artist).</param>
-/// <param name="Album">Album title.</param>
 /// <param name="SourceAppId">AppUserModelID of the app that owns the session, e.g. <c>Spotify.exe</c>.</param>
-/// <param name="State">Playing / paused / stopped.</param>
 /// <param name="Position">Position from the start of the track, when the app reports a timeline.</param>
 /// <param name="Duration">Track length, when the app reports a timeline.</param>
 /// <param name="Artwork">Encoded cover image (PNG, JPEG, ...) from the session thumbnail, or null.</param>
-/// <param name="AlbumArtist">Album artist reported by the session, when distinct from the track artist.</param>
+/// <param name="AlbumArtist">Album artist reported by the session, even when it equals the track artist.</param>
 public sealed record MediaSessionSnapshot(
     bool HasSession,
     string? Title,

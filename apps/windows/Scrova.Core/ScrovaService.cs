@@ -30,8 +30,9 @@ public enum ListenBrainzConnectResult
 }
 
 /// <summary>
-/// Coordinates the Rust <see cref="IScrova"/> core, secure session storage, Last.fm
-/// authorization, periodic queue flushing, and network-return recovery.
+/// Coordinates the Rust <see cref="IScrova"/> core, the stored accounts, Last.fm
+/// authorization, the ListenBrainz token, the scrobble timing, periodic queue flushing, and
+/// network-return recovery.
 /// </summary>
 public sealed class ScrovaService : IDisposable
 {

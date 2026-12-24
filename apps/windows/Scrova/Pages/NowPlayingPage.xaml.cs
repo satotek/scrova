@@ -244,6 +244,7 @@ public sealed partial class NowPlayingPage : Page
 
     // ---- Artwork ----
 
+    // The frame stretches to the window's width; XAML has no way to keep its height equal.
     private void OnArtworkFrameSizeChanged(object sender, SizeChangedEventArgs e) =>
         ((FrameworkElement)sender).Height = e.NewSize.Width;
 

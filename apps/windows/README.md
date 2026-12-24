@@ -2,7 +2,7 @@
 
 WinUI 3（Windows App SDK、.NET 10、アンパッケージ）の Windows アプリです。
 再生情報は GSMTC（Global System Media Transport Controls）から読み、`Scrova.Core` 経由で
-Rust コア（`scrova-ffi`）へ繋いで Last.fm へ Scrobble します。
+Rust コア（`scrova-ffi`）へ繋いで Last.fm と ListenBrainz へ Scrobble します。
 
 ## 構成
 
@@ -10,8 +10,9 @@ Rust コア（`scrova-ffi`）へ繋いで Last.fm へ Scrobble します。
   - `Generated/`: `uniffi-bindgen-cs` が生成する UniFFI C# バインディング（コミットしない）
   - `ScrovaService`: 再生スナップショットの投入、Now Playing 更新、Last.fm Desktop 認証のポーリング、
     Scrobble 直後・5 分周期・ネットワーク復帰時の `flush`、失敗分リトライ（`retry_failed`）を束ねる
-  - `DpapiSessionStore`: Session Key を `ProtectedData`（`DataProtectionScope.CurrentUser`）で暗号化して
-    `%LOCALAPPDATA%\Scrova\lastfm-session.bin` に保存（テストではメモリ上の実装に差し替え）
+  - `DpapiSessionStore`: Last.fm の Session Key と ListenBrainz のトークンを `ProtectedData`
+    （`DataProtectionScope.CurrentUser`）で暗号化し、`%LOCALAPPDATA%\Scrova` の `lastfm-session.bin` と
+    `listenbrainz-session.bin` に保存（テストではメモリ上の実装に差し替え）
   - SQLite キューは `%LOCALAPPDATA%\Scrova\scrova.sqlite` に保存
   - `StartupRegistration`: アンパッケージ向けに `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` へ
     `--minimized` 付きで登録・解除
@@ -141,12 +142,7 @@ dotnet run
   Windows App SDK ランタイムをインストールせずに `bin/` から起動できる
 - Visual Studio では `Scrova.csproj` を直接開けばよい
 
-## 未検証事項（Windows 実機確認待ち）
+## 実機での確認状況
 
-Rust 接続・WinUI 配線は macOS 上で実装したため、`Scrova.Core` / `Scrova.Core.Tests` のビルドとテストは
-macOS 上で確認済みですが、以下は Windows 実機での確認がまだ残っています。
-
-- `scripts/build-windows-bindings.ps1` および `apps/windows/Scrova/Scrova.csproj` の Windows 上でのビルド・起動
-- `H.NotifyIcon.WinUI` のトレイアイコン表示・右クリックメニュー・閉じるで非表示にする挙動
-- `DpapiSessionStore` の実機での暗号化保存・復元、`StartupRegistration` による HKCU Run 起動（`--minimized`）
-- 実 Last.fm API でのサインイン・Now Playing・Scrobble 送信と GSMTC 実機疎通
+x64 の実機で、ビルドと起動、Last.fm へのサインイン、DPAPI での保存と復元、トレイ常駐、
+スタートアップ登録（HKCU Run）を確認済みです。残っている確認事項は `docs/roadmap.md` の Phase 5 にあります。

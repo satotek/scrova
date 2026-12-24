@@ -5,7 +5,7 @@ namespace Scrova;
 
 /// <summary>
 /// Keeps a window's caption buttons in the same light/dark theme as the XAML content,
-/// so a dark window never gets a white title bar.
+/// so they stay readable on it.
 /// </summary>
 /// <remarks>
 /// Content extends into the title bar, but the caption buttons stay system-drawn; only their

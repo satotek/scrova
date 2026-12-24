@@ -7,9 +7,10 @@ namespace Scrova.Controls;
 
 /// <summary>A <see cref="SettingsCard"/> that keeps its control beside the text in this narrow window.</summary>
 /// <remarks>
-/// The toolkit moves the control onto its own line under 476 px, which this window never
-/// reaches, although a toggle or a button still fits. The width comes from a resource that
-/// the toolkit's template resolves in its own dictionary, so app resources cannot replace it.
+/// The toolkit moves the control onto its own line under 476 px, which this window does not
+/// reach at its default width, although a toggle or a button still fits. The width comes from
+/// a resource that the toolkit's template resolves in its own dictionary, so app resources
+/// cannot replace it.
 /// </remarks>
 public sealed partial class CompactSettingsCard : SettingsCard
 {
