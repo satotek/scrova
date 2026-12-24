@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -71,7 +70,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             _setupFailure = $"Scrova could not start: {ex.Message}";
-            Debug.WriteLine($"[Scrova] core initialization failed: {ex}");
+            AppLog.Error("core.start", ex);
         }
 
         // Feed GSMTC snapshots into the Rust core on the observer's serialized background
@@ -113,7 +112,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             // GSMTC unavailable (e.g. stripped-down Windows). Keep showing the empty state.
-            Debug.WriteLine($"[Scrova.Gsmtc] could not start: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("gsmtc.start", ex);
         }
     }
 
@@ -421,7 +420,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             // Unknown or corrupt image format: keep the fallback icon.
-            Debug.WriteLine($"[Scrova] artwork decode failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("artwork.decode", ex);
             if (version == _artworkVersion)
             {
                 ShowArtwork(null);

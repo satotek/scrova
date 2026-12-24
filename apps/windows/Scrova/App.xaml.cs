@@ -9,7 +9,9 @@ public partial class App : Application
 
     public App()
     {
+        AppLog.Start(ScrovaPaths.LogFilePath);
         InitializeComponent();
+        UnhandledException += (_, e) => AppLog.Error("app.unhandled", e.Exception);
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

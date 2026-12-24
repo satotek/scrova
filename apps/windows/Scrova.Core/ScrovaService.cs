@@ -291,7 +291,7 @@ public sealed class ScrovaService : IDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 error = DescribeError(ex);
-                Debug.WriteLine($"[Scrova.Core] handle_playback_event failed: {ex.GetType().Name}: {ex.Message}");
+                AppLog.Error("playback.handle", ex);
             }
         }
 
@@ -337,17 +337,19 @@ public sealed class ScrovaService : IDisposable
         {
             await _scrova.UpdateNowPlaying(track).ConfigureAwait(false);
         }
-        catch (ScrovaException.SessionInvalid)
+        catch (ScrovaException.SessionInvalid ex)
         {
+            AppLog.Error("lastfm.session", ex);
             await HandleSessionInvalidAsync().ConfigureAwait(false);
         }
-        catch (ScrovaException.ListenBrainzTokenInvalid)
+        catch (ScrovaException.ListenBrainzTokenInvalid ex)
         {
+            AppLog.Error("listenbrainz.token", ex);
             await HandleListenBrainzTokenInvalidAsync().ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Debug.WriteLine($"[Scrova.Core] update_now_playing dropped: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("now-playing.update", ex);
         }
     }
 
@@ -430,7 +432,7 @@ public sealed class ScrovaService : IDisposable
                     _accountNotice = "Could not open a browser. Open the approval page again once a browser is available.";
                 }
                 NotifyStateChanged();
-                Debug.WriteLine($"[Scrova.Core] failed to open approval URL: {ex.GetType().Name}: {ex.Message}");
+                AppLog.Error("lastfm.open-approval", ex);
             }
 
             var account = await LastfmApproval.WaitForSessionAsync(
@@ -475,6 +477,7 @@ public sealed class ScrovaService : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            AppLog.Error("lastfm.sign-in", ex);
             await _authGate.WaitAsync().ConfigureAwait(false);
             try
             {
@@ -511,6 +514,7 @@ public sealed class ScrovaService : IDisposable
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
+                AppLog.Error("lastfm.open-approval", ex);
                 lock (_stateLock)
                 {
                     _accountNotice = "Could not open a browser.";
@@ -590,7 +594,7 @@ public sealed class ScrovaService : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Debug.WriteLine($"[Scrova.Core] ListenBrainz token validation failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("listenbrainz.validate", ex);
             return ListenBrainzConnectResult.NetworkError;
         }
 
@@ -614,7 +618,7 @@ public sealed class ScrovaService : IDisposable
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Debug.WriteLine($"[Scrova.Core] ListenBrainz token save failed: {ex.GetType().Name}: {ex.Message}");
+                AppLog.Error("listenbrainz.save", ex);
                 return ListenBrainzConnectResult.NetworkError;
             }
 
@@ -704,18 +708,21 @@ public sealed class ScrovaService : IDisposable
             }
             return report;
         }
-        catch (ScrovaException.SessionInvalid)
+        catch (ScrovaException.SessionInvalid ex)
         {
+            AppLog.Error("lastfm.session", ex);
             await HandleSessionInvalidAsync().ConfigureAwait(false);
             return null;
         }
-        catch (ScrovaException.ListenBrainzTokenInvalid)
+        catch (ScrovaException.ListenBrainzTokenInvalid ex)
         {
+            AppLog.Error("listenbrainz.token", ex);
             await HandleListenBrainzTokenInvalidAsync().ConfigureAwait(false);
             return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            AppLog.Error("queue.flush", ex);
             lock (_stateLock)
             {
                 _accountNotice = DescribeError(ex);
@@ -747,6 +754,7 @@ public sealed class ScrovaService : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            AppLog.Error("queue.retry-failed", ex);
             lock (_stateLock)
             {
                 _accountNotice = DescribeError(ex);
@@ -786,7 +794,7 @@ public sealed class ScrovaService : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Debug.WriteLine($"[Scrova.Core] queue refresh failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("queue.refresh", ex);
         }
 
         NotifyStateChanged();
@@ -817,7 +825,7 @@ public sealed class ScrovaService : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // A failed settings read must not stop playback; the core keeps Last.fm's defaults.
-            Debug.WriteLine($"[Scrova.Core] scrobble rules load failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("scrobble-rules.load", ex);
         }
     }
 

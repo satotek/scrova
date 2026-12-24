@@ -47,8 +47,9 @@ public static class LastfmApproval
             {
                 // User has not clicked "Yes, allow access" yet.
             }
-            catch (ScrovaException.Network)
+            catch (ScrovaException.Network ex)
             {
+                AppLog.Error("lastfm.poll-approval", ex);
                 // A transient drop during a long wait should not force re-approval;
                 // the token remains valid until its lifetime expires.
             }

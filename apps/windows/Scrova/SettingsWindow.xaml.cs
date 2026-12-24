@@ -299,8 +299,7 @@ public sealed partial class SettingsWindow : Window
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            System.Diagnostics.Debug.WriteLine(
-                $"[Scrova] ListenBrainz connect failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("listenbrainz.connect", ex);
         }
         finally
         {
@@ -361,6 +360,7 @@ public sealed partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("startup.set", ex);
             StartupNoticeText.Text = $"Could not update startup setting: {ex.Message}";
             StartupNoticeText.Visibility = Visibility.Visible;
             RefreshStartupToggle();

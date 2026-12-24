@@ -52,6 +52,7 @@ public sealed class JsonScrobbleSettingsStore : IScrobbleSettingsStore
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
+                AppLog.Error("settings.load", ex);
                 // Corrupt or unreadable file: behave as if the user never changed the default.
                 return ScrobbleTiming.LastfmDefault;
             }

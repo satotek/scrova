@@ -54,6 +54,7 @@ public sealed class DpapiSessionStore : ISessionStore
             }
             catch (Exception ex) when (ex is CryptographicException or JsonException or IOException or UnauthorizedAccessException)
             {
+                AppLog.Error("session.load-lastfm", ex);
                 // Corrupt file or data encrypted under a different Windows profile: treat as signed out.
                 return null;
             }
@@ -104,6 +105,7 @@ public sealed class DpapiSessionStore : ISessionStore
             }
             catch (Exception ex) when (ex is CryptographicException or JsonException or IOException or UnauthorizedAccessException)
             {
+                AppLog.Error("session.load-listenbrainz", ex);
                 // Corrupt file or data encrypted under a different Windows profile: treat as disconnected.
                 return null;
             }

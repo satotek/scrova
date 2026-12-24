@@ -23,6 +23,7 @@ public static class StartupRegistration
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
+            AppLog.Error("startup.read", ex);
             return false;
         }
     }

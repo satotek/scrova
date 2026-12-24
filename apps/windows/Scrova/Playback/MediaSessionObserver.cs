@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Scrova.Core;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 
@@ -158,7 +159,7 @@ public sealed class MediaSessionObserver : IDisposable
         catch (Exception ex)
         {
             // Last line of defence: never let a refresh take the observer down.
-            Log($"refresh failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("gsmtc.refresh", ex);
         }
         finally
         {
@@ -194,7 +195,7 @@ public sealed class MediaSessionObserver : IDisposable
             // Typically the session closed between the change event and our read
             // (COMException / ObjectDisposedException / timeout). SessionsChanged or
             // CurrentSessionChanged will follow, so just report no track for now.
-            Log($"session read failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("gsmtc.read-session", ex);
             _media = default;
             Publish(MediaSessionSnapshot.Empty with { HasSession = true, SourceAppId = TryGetAppId(session) });
         }
@@ -226,7 +227,7 @@ public sealed class MediaSessionObserver : IDisposable
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    Log($"subscribing to session failed: {ex.GetType().Name}: {ex.Message}");
+                    AppLog.Error("gsmtc.subscribe", ex);
                     _session = target;
                     DetachSession();
                 }
@@ -271,7 +272,7 @@ public sealed class MediaSessionObserver : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Log($"listing sessions failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("gsmtc.list-sessions", ex);
             return null;
         }
     }
@@ -295,7 +296,7 @@ public sealed class MediaSessionObserver : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // The session's process may already be gone; nothing left to unsubscribe from.
-            Log($"unsubscribing from session failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("gsmtc.unsubscribe", ex);
         }
     }
 
@@ -369,7 +370,7 @@ public sealed class MediaSessionObserver : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Log($"artwork read failed: {ex.GetType().Name}: {ex.Message}");
+            AppLog.Error("gsmtc.read-artwork", ex);
             return null;
         }
     }
