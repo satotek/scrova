@@ -435,6 +435,23 @@ public sealed class ScrovaServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ConnectListenBrainzReportsATokenThatCannotBeSaved()
+    {
+        var fake = new FakeScrova();
+        using var service = new ScrovaService(
+            fake,
+            new InMemorySessionStore { SaveFailure = new IOException("disk full") },
+            new InMemoryScrobbleSettingsStore(),
+            LastfmCredentials.Empty);
+
+        var result = await service.ConnectListenBrainzAsync("lb-valid");
+
+        Assert.Equal(ListenBrainzConnectResult.SaveFailed, result);
+        Assert.Null(service.ListenBrainzUsername);
+        Assert.Null(fake.ListenBrainzToken);
+    }
+
+    [Fact]
     public void DisconnectListenBrainzClearsPersistedTokenAndState()
     {
         var fake = new FakeScrova();

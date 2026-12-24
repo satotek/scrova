@@ -195,6 +195,9 @@
   <data name="ListenBrainzUnreachable" xml:space="preserve">
     <value>ListenBrainzに接続できませんでした。</value>
   </data>
+  <data name="ListenBrainzSaveFailed" xml:space="preserve">
+    <value>トークンをこのデバイスに保存できませんでした。</value>
+  </data>
   <data name="ScrobbleAfterCard.Header" xml:space="preserve">
     <value>Scrobbleする再生量</value>
   </data>

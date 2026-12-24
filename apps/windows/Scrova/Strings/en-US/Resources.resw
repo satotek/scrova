@@ -195,6 +195,9 @@
   <data name="ListenBrainzUnreachable" xml:space="preserve">
     <value>Could not reach ListenBrainz.</value>
   </data>
+  <data name="ListenBrainzSaveFailed" xml:space="preserve">
+    <value>The token could not be saved on this device.</value>
+  </data>
   <data name="ScrobbleAfterCard.Header" xml:space="preserve">
     <value>Scrobble after</value>
   </data>

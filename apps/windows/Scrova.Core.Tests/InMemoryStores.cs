@@ -16,6 +16,9 @@ internal sealed class InMemorySessionStore : ISessionStore
         _listenBrainz = initialListenBrainz;
     }
 
+    /// <summary>Thrown when an account is saved, like a full disk.</summary>
+    public Exception? SaveFailure { get; init; }
+
     /// <summary>Thrown when a saved account is removed, like a locked file.</summary>
     public Exception? ClearFailure { get; init; }
 
@@ -30,6 +33,7 @@ internal sealed class InMemorySessionStore : ISessionStore
     public void Save(LastfmSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ThrowIfSet(SaveFailure);
         lock (_sync)
         {
             _session = session;
@@ -56,6 +60,7 @@ internal sealed class InMemorySessionStore : ISessionStore
     public void SaveListenBrainz(ListenBrainzSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ThrowIfSet(SaveFailure);
         lock (_sync)
         {
             _listenBrainz = session;

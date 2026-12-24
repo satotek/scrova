@@ -24,6 +24,9 @@ public enum ListenBrainzConnectResult
     Connected,
     InvalidToken,
     NetworkError,
+
+    /// <summary>The token is valid, but this device could not store it.</summary>
+    SaveFailed,
 }
 
 /// <summary>
@@ -663,7 +666,7 @@ public sealed class ScrovaService : IDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 AppLog.Error("listenbrainz.save", ex);
-                return ListenBrainzConnectResult.NetworkError;
+                return ListenBrainzConnectResult.SaveFailed;
             }
 
             lock (_stateLock)

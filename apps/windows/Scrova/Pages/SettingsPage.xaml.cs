@@ -250,6 +250,7 @@ public sealed partial class SettingsPage : Page
         {
             ListenBrainzConnectResult.Connected => null,
             ListenBrainzConnectResult.InvalidToken => Localized.Get("ListenBrainzInvalidToken"),
+            ListenBrainzConnectResult.SaveFailed => Localized.Get("ListenBrainzSaveFailed"),
             _ => Localized.Get("ListenBrainzUnreachable"),
         });
     }
