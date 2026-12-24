@@ -483,6 +483,33 @@ public sealed class ScrovaServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task NowPlayingWithARejectedAccountDisconnectsIt()
+    {
+        var fake = new FakeScrova
+        {
+            OnPlaybackEvent = @event => [new EngineOutput.NowPlaying(@event.Track!, @event.Source)],
+            OnUpdateNowPlaying = () => throw new ScrovaException.ListenBrainzTokenInvalid(),
+        };
+        var store = new InMemorySessionStore(
+            new LastfmSession("alice", "sk"),
+            new ListenBrainzSession("carol", "lb-revoked"));
+        using var service = new ScrovaService(
+            fake,
+            store,
+            new InMemoryScrobbleSettingsStore(),
+            new LastfmCredentials("key", "secret"));
+
+        service.HandlePlayback(new PlaybackObservation(
+            true, "Track", "Artist", null, null, "Spotify.exe",
+            PlaybackState.Playing, TimeSpan.Zero, TimeSpan.FromSeconds(200), DateTimeOffset.UtcNow));
+        await WaitUntilAsync(() => service.ListenBrainzUsername is null);
+
+        Assert.Null(store.LoadListenBrainz());
+        Assert.IsType<AccountState.SignedIn>(service.Account);
+        Assert.NotNull(store.Load());
+    }
+
+    [Fact]
     public async Task FlushSendsWhenOnlyListenBrainzIsConnected()
     {
         var fake = new FakeScrova();
@@ -733,6 +760,8 @@ public sealed class ScrovaServiceTests : IDisposable
         public Func<string, LastfmAccount>? OnCompleteAuthorization { get; set; }
         public Func<string, ListenBrainzAccount>? OnValidateListenBrainzToken { get; set; }
         public Func<FlushReport>? OnFlush { get; set; }
+        public Func<PlaybackEvent, EngineOutput[]>? OnPlaybackEvent { get; set; }
+        public Action? OnUpdateNowPlaying { get; set; }
         public ScrobbleRules Rules { get; private set; } = ScrobbleTiming.LastfmDefault;
         public List<PlaybackEvent> ObservedEvents { get; } = [];
 
@@ -779,7 +808,7 @@ public sealed class ScrovaServiceTests : IDisposable
         public EngineOutput[] HandlePlaybackEvent(PlaybackEvent @event)
         {
             ObservedEvents.Add(@event);
-            return [];
+            return OnPlaybackEvent?.Invoke(@event) ?? [];
         }
         public bool IsListenbrainzConnected() => ListenBrainzToken is not null;
         public bool IsSignedIn() => SessionKey is not null;
@@ -801,7 +830,11 @@ public sealed class ScrovaServiceTests : IDisposable
         public void SetListenbrainzToken(string? token) => ListenBrainzToken = token;
         public void SetSessionKey(string? sessionKey) => SessionKey = sessionKey;
         public void SetScrobbleRules(ScrobbleRules rules) => Rules = rules;
-        public Task UpdateNowPlaying(Track track) => Task.CompletedTask;
+        public Task UpdateNowPlaying(Track track)
+        {
+            OnUpdateNowPlaying?.Invoke();
+            return Task.CompletedTask;
+        }
 
         public Task<ListenBrainzAccount> ValidateListenbrainzToken(string token)
         {

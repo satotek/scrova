@@ -353,15 +353,9 @@ public sealed class ScrovaService : IDisposable
         {
             await _scrova.UpdateNowPlaying(track).ConfigureAwait(false);
         }
-        catch (ScrovaException.SessionInvalid ex)
+        catch (Exception ex) when (IsAccountRejected(ex))
         {
-            AppLog.Error("lastfm.session", ex);
-            await HandleSessionInvalidAsync().ConfigureAwait(false);
-        }
-        catch (ScrovaException.ListenBrainzTokenInvalid ex)
-        {
-            AppLog.Error("listenbrainz.token", ex);
-            await HandleListenBrainzTokenInvalidAsync().ConfigureAwait(false);
+            ClearRejectedAccount(ex);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -591,21 +585,27 @@ public sealed class ScrovaService : IDisposable
         NotifyStateChanged();
     }
 
-    public void SignOut()
+    public void SignOut() => ClearLastfm(notice: null);
+
+    /// <param name="notice">Why the account was disconnected, or null when the user asked for it.</param>
+    private void ClearLastfm(string? notice)
     {
         _authGate.Wait();
         try
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _approvalCts?.Cancel();
             _approvalCts = null;
+
             // The core stops sending first: a file that cannot be deleted must not keep it signed in.
             _scrova.SetSessionKey(null);
+            var removed = TryClearStored("lastfm.clear-session", _sessionStore.Clear);
             SetAccount(new AccountState.SignedOut());
-            SetNotice(null);
-            if (!TryClearStored("lastfm.clear-session", _sessionStore.Clear))
-            {
-                SetNotice(CoreText.Get(CoreText.CredentialsNotRemoved));
-            }
+            SetNotice(notice ?? (removed ? null : CoreText.Get(CoreText.CredentialsNotRemoved)));
         }
         finally
         {
@@ -682,13 +682,11 @@ public sealed class ScrovaService : IDisposable
         return ListenBrainzConnectResult.Connected;
     }
 
-    public void DisconnectListenBrainz()
-    {
-        if (_disposed)
-        {
-            return;
-        }
+    public void DisconnectListenBrainz() => ClearListenBrainz(notice: null);
 
+    /// <param name="notice">Why the account was disconnected, or null when the user asked for it.</param>
+    private void ClearListenBrainz(string? notice)
+    {
         _listenBrainzGate.Wait();
         try
         {
@@ -698,17 +696,15 @@ public sealed class ScrovaService : IDisposable
             }
 
             _scrova.SetListenbrainzToken(null);
-            var cleared = TryClearStored("listenbrainz.clear-token", _sessionStore.ClearListenBrainz);
+            var removed = TryClearStored("listenbrainz.clear-token", _sessionStore.ClearListenBrainz);
+            notice ??= removed ? null : CoreText.Get(CoreText.CredentialsNotRemoved);
             lock (_stateLock)
             {
                 _listenBrainzUsername = null;
-                if (!cleared)
+                if (notice is not null
+                    || string.Equals(_accountNotice, CoreText.Get(CoreText.ListenBrainzTokenRejected), StringComparison.Ordinal))
                 {
-                    _accountNotice = CoreText.Get(CoreText.CredentialsNotRemoved);
-                }
-                else if (string.Equals(_accountNotice, CoreText.Get(CoreText.ListenBrainzTokenRejected), StringComparison.Ordinal))
-                {
-                    _accountNotice = null;
+                    _accountNotice = notice;
                 }
             }
         }
@@ -718,6 +714,26 @@ public sealed class ScrovaService : IDisposable
         }
 
         NotifyStateChanged();
+    }
+
+    // ---- Accounts a service no longer accepts ----
+
+    private static bool IsAccountRejected(Exception error) =>
+        error is ScrovaException.SessionInvalid or ScrovaException.ListenBrainzTokenInvalid;
+
+    /// <summary>Forgets the account named by an error that <see cref="IsAccountRejected"/> matches.</summary>
+    private void ClearRejectedAccount(Exception error)
+    {
+        if (error is ScrovaException.SessionInvalid)
+        {
+            AppLog.Error("lastfm.session", error);
+            ClearLastfm(DescribeError(error));
+        }
+        else
+        {
+            AppLog.Error("listenbrainz.token", error);
+            ClearListenBrainz(DescribeError(error));
+        }
     }
 
     // ---- Queue & flushing ----
@@ -756,16 +772,9 @@ public sealed class ScrovaService : IDisposable
             }
             return report;
         }
-        catch (ScrovaException.SessionInvalid ex)
+        catch (Exception ex) when (IsAccountRejected(ex))
         {
-            AppLog.Error("lastfm.session", ex);
-            await HandleSessionInvalidAsync().ConfigureAwait(false);
-            return null;
-        }
-        catch (ScrovaException.ListenBrainzTokenInvalid ex)
-        {
-            AppLog.Error("listenbrainz.token", ex);
-            await HandleListenBrainzTokenInvalidAsync().ConfigureAwait(false);
+            ClearRejectedAccount(ex);
             return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -902,55 +911,6 @@ public sealed class ScrovaService : IDisposable
         }
     }
 
-    private async Task HandleSessionInvalidAsync()
-    {
-        await _authGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            _approvalCts?.Cancel();
-            _approvalCts = null;
-            _scrova.SetSessionKey(null);
-            TryClearStored("lastfm.clear-session", _sessionStore.Clear);
-            lock (_stateLock)
-            {
-                _account = new AccountState.SignedOut();
-                _accountNotice = CoreText.Get(CoreText.SessionInvalid);
-            }
-        }
-        finally
-        {
-            _authGate.Release();
-        }
-
-        NotifyStateChanged();
-    }
-
-    private async Task HandleListenBrainzTokenInvalidAsync()
-    {
-        await _listenBrainzGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _scrova.SetListenbrainzToken(null);
-            TryClearStored("listenbrainz.clear-token", _sessionStore.ClearListenBrainz);
-            lock (_stateLock)
-            {
-                _listenBrainzUsername = null;
-                _accountNotice = CoreText.Get(CoreText.ListenBrainzTokenRejected);
-            }
-        }
-        finally
-        {
-            _listenBrainzGate.Release();
-        }
-
-        NotifyStateChanged();
-    }
-
     private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
     {
         if (e.IsAvailable && !_disposed && CanSendScrobbles && PendingCount > 0)
@@ -1029,10 +989,9 @@ public sealed class ScrovaService : IDisposable
             disposable.Dispose();
         }
 
-        // _authGate stays undisposed: the cancelled sign-in still passes through it, and a
-        // SemaphoreSlim holds nothing to free unless its wait handle is used.
+        // The account gates stay undisposed: calls that are still running pass through them, and
+        // a SemaphoreSlim holds nothing to free unless its wait handle is used.
         _flushGate.Dispose();
-        _listenBrainzGate.Dispose();
         StateChanged = null;
     }
 }
