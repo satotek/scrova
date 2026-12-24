@@ -25,7 +25,7 @@ public sealed partial class NowPlayingPage : Page
 
     private AppServices? _services;
     private Action<AppSection>? _navigate;
-    private double? _thresholdFraction;
+    private double? _scrobbleFraction;
 
     public NowPlayingPage()
     {
@@ -110,18 +110,16 @@ public sealed partial class NowPlayingPage : Page
     private void RenderScrobbleProgress()
     {
         var progress = Scrobbler?.CurrentProgress;
-        _thresholdFraction = progress is { Threshold: { } threshold, Track.Duration: { } duration } && duration > TimeSpan.Zero
-            ? threshold / duration
-            : null;
-        PlaceThresholdTick();
+        var reading = progress is null ? null : ScrobbleProgressReading.From(progress, DateTimeOffset.UtcNow);
+        _scrobbleFraction = reading?.ScrobbleFraction;
+        PlaceScrobbleTick();
 
-        StatusPill.Visibility = VisibleWhen(progress is not null);
-        if (progress is null)
+        StatusPill.Visibility = VisibleWhen(reading is not null);
+        if (reading is null)
         {
             return;
         }
 
-        var reading = ScrobbleProgressReading.From(progress, DateTimeOffset.UtcNow);
         var isPaused = _services?.Playback.State != PlaybackState.Playing;
         var (glyph, text, isCounting) = reading switch
         {
@@ -135,15 +133,15 @@ public sealed partial class NowPlayingPage : Page
         VisualStateManager.GoToState(this, isCounting ? "Counting" : "NotCounting", useTransitions: false);
     }
 
-    private void OnMeterSizeChanged(object sender, SizeChangedEventArgs e) => PlaceThresholdTick();
+    private void OnMeterSizeChanged(object sender, SizeChangedEventArgs e) => PlaceScrobbleTick();
 
-    private void PlaceThresholdTick()
+    private void PlaceScrobbleTick()
     {
-        ThresholdTick.Visibility = VisibleWhen(_thresholdFraction is not null);
-        if (_thresholdFraction is { } fraction)
+        ScrobbleTick.Visibility = VisibleWhen(_scrobbleFraction is not null);
+        if (_scrobbleFraction is { } fraction)
         {
-            var left = (Meter.ActualWidth - ThresholdTick.Width) * Math.Clamp(fraction, 0, 1);
-            ThresholdTick.Margin = new Thickness(Math.Max(0, left), 0, 0, 0);
+            var left = (Meter.ActualWidth - ScrobbleTick.Width) * fraction;
+            ScrobbleTick.Margin = new Thickness(Math.Max(0, left), 0, 0, 0);
         }
     }
 

@@ -90,9 +90,9 @@
                             Height="12"
                             SizeChanged="OnMeterSizeChanged">
                             <ProgressBar x:Name="PlaybackProgress" VerticalAlignment="Center" />
-                            <!-- Where the track counts as a scrobble. -->
+                            <!-- Where the track will scrobble if it keeps playing. -->
                             <Border
-                                x:Name="ThresholdTick"
+                                x:Name="ScrobbleTick"
                                 Width="2"
                                 HorizontalAlignment="Left"
                                 Background="{ThemeResource TextFillColorPrimaryBrush}"

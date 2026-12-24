@@ -7,10 +7,23 @@ namespace Scrova.Core;
 /// show remaining listening time until scrobbling without polling Rust every frame.
 /// Mirrors <c>apps/apple/Shared/ScrobbleMeter.swift</c>.
 /// </summary>
+/// <param name="Position">Playhead, when the player reports one.</param>
+/// <param name="Remaining">Listening time still needed; null when the track will not scrobble.</param>
+/// <param name="ScrobblePosition">
+/// Where the playhead will be when the track scrobbles if playback continues. Seeks and pauses
+/// are not listening, so a forward seek moves it ahead with the playhead.
+/// </param>
+/// <param name="ScrobbleFraction">
+/// <paramref name="ScrobblePosition"/> as a share of the track, or null when there is no such
+/// point on the timeline: already scrobbled, or too much was skipped to get there by the end.
+/// </param>
+/// <param name="Scrobbled">Whether this play already counted.</param>
+/// <param name="StatusText">What the page says about it.</param>
 public sealed record ScrobbleProgressReading(
     TimeSpan? Position,
     TimeSpan? Remaining,
     TimeSpan? ScrobblePosition,
+    double? ScrobbleFraction,
     bool Scrobbled,
     string StatusText)
 {
@@ -38,6 +51,11 @@ public sealed record ScrobbleProgressReading(
             }
         }
 
+        double? scrobbleFraction =
+            scrobblePosition is { } mark && progress.Track.Duration is { } length && length > TimeSpan.Zero && mark <= length
+                ? mark / length
+                : null;
+
         string statusText;
         if (progress.Scrobbled)
         {
@@ -60,6 +78,7 @@ public sealed record ScrobbleProgressReading(
             position,
             remaining,
             scrobblePosition,
+            scrobbleFraction,
             progress.Scrobbled,
             statusText);
     }
