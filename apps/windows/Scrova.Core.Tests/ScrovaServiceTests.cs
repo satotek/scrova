@@ -33,9 +33,14 @@ public sealed class ScrovaServiceTests : IDisposable
             enableBackgroundSync: false,
             scrobbleSettingsStore: new InMemoryScrobbleSettingsStore());
 
+        Assert.Null(service.LastScrobble);
+        var emptyRevision = service.HistoryRevision;
+
         var start = DateTimeOffset.FromUnixTimeSeconds(1_700_000_000);
         for (var seconds = 0; seconds <= 105; seconds += 5)
         {
+            // Playback alone must not make the history page read the database again.
+            Assert.Equal(seconds <= 100 ? emptyRevision : emptyRevision + 1, service.HistoryRevision);
             service.HandlePlayback(new PlaybackObservation(
                 HasTrack: true,
                 Title: "Blue in Green",
@@ -54,10 +59,12 @@ public sealed class ScrovaServiceTests : IDisposable
         Assert.NotNull(service.CurrentProgress);
         Assert.True(service.CurrentProgress!.Scrobbled);
 
-        var recent = Assert.Single(service.RecentScrobbles);
-        Assert.Equal("Blue in Green", recent.Track.Title);
-        Assert.Equal("Miles Davis", recent.Track.Artist);
-        Assert.IsType<DeliveryStatus.Pending>(recent.Status);
+        var last = service.LastScrobble;
+        Assert.NotNull(last);
+        Assert.Equal("Blue in Green", last.Track.Title);
+        Assert.Equal("Miles Davis", last.Track.Artist);
+        Assert.IsType<DeliveryStatus.Pending>(last.Status);
+        Assert.Equal(last, Assert.Single(service.ScrobbleHistory(10).Items));
 
         // Losing the session clears current progress and closes the engine session cleanly.
         service.HandlePlayback(PlaybackObservation.Empty(start.AddSeconds(110)));

@@ -17,7 +17,7 @@ public sealed partial class HistoryPage : Page
 
     private AppServices? _services;
     private HistoryCursor? _next;
-    private IReadOnlyList<ScrobbleRecord>? _loadedFor;
+    private long? _loadedRevision;
     private bool _isLoading;
     private bool _reloadRequested;
 
@@ -40,7 +40,7 @@ public sealed partial class HistoryPage : Page
         base.OnNavigatedTo(e);
         _services = ((PageContext)e.Parameter).Services;
         _services.ScrobblerChanged += Render;
-        _loadedFor = null;
+        _loadedRevision = null;
         _ageTimer.Start();
         Render();
     }
@@ -59,16 +59,14 @@ public sealed partial class HistoryPage : Page
     {
         RenderQueue();
 
-        // State changes every second during playback. The service replaces this list only when
-        // the database may have changed, so its identity tells when a reload is worth it.
-        if (Scrobbler is not null && !ReferenceEquals(Scrobbler.RecentScrobbles, _loadedFor))
-        {
-            _loadedFor = Scrobbler.RecentScrobbles;
-            _ = ReloadAsync();
-        }
-        else if (Scrobbler is null)
+        if (Scrobbler is not { } scrobbler)
         {
             ShowError(_services?.SetupFailure);
+        }
+        else if (scrobbler.HistoryRevision is var revision && revision != _loadedRevision)
+        {
+            _loadedRevision = revision;
+            _ = ReloadAsync();
         }
     }
 

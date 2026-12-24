@@ -188,7 +188,7 @@ public sealed partial class NowPlayingPage : Page
 
     private void RenderLastScrobbled()
     {
-        var record = Scrobbler?.RecentScrobbles.FirstOrDefault();
+        var record = Scrobbler?.LastScrobble;
         LastScrobbledCard.Visibility = VisibleWhen(record is not null);
         if (record is null || _services is null)
         {

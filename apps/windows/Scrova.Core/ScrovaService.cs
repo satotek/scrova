@@ -40,8 +40,6 @@ public sealed class ScrovaService : IDisposable
     /// </summary>
     public static readonly TimeSpan DefaultFlushInterval = TimeSpan.FromMinutes(5);
 
-    private const uint DefaultRecentLimit = 20;
-
     private readonly IScrova _scrova;
     private readonly bool _ownsScrova;
     private readonly ISessionStore _sessionStore;
@@ -71,7 +69,8 @@ public sealed class ScrovaService : IDisposable
     private SessionProgress? _currentProgress;
     private ulong _pendingCount;
     private ulong _failedCount;
-    private IReadOnlyList<ScrobbleRecord> _recentScrobbles = [];
+    private ScrobbleRecord? _lastScrobble;
+    private long _historyRevision;
 
     public ScrovaService(
         IScrova scrova,
@@ -199,9 +198,19 @@ public sealed class ScrovaService : IDisposable
         get { lock (_stateLock) return _failedCount; }
     }
 
-    public IReadOnlyList<ScrobbleRecord> RecentScrobbles
+    /// <summary>The newest entry of the local history, whether or not it has been sent.</summary>
+    public ScrobbleRecord? LastScrobble
     {
-        get { lock (_stateLock) return _recentScrobbles; }
+        get { lock (_stateLock) return _lastScrobble; }
+    }
+
+    /// <summary>
+    /// Grows whenever the history may have changed. State changes every second during playback,
+    /// so this is what tells a list that reading the database again is worth it.
+    /// </summary>
+    public long HistoryRevision
+    {
+        get { lock (_stateLock) return _historyRevision; }
     }
 
     /// <summary>
@@ -845,13 +854,14 @@ public sealed class ScrovaService : IDisposable
         {
             var pending = _scrova.PendingCount();
             var failed = _scrova.FailedCount();
-            var recent = _scrova.RecentScrobbles(DefaultRecentLimit);
+            var last = _scrova.RecentScrobbles(1).FirstOrDefault();
 
             lock (_stateLock)
             {
                 _pendingCount = pending;
                 _failedCount = failed;
-                _recentScrobbles = recent;
+                _lastScrobble = last;
+                _historyRevision++;
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
