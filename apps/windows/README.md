@@ -7,7 +7,7 @@ Rust コア（`scrova-ffi`）へ繋いで Last.fm へ Scrobble します。
 ## 構成
 
 - **`Scrova.Core/`**（`net10.0`、WinUI 非依存）
-  - `Generated/`: `uniffi-bindgen-cs`（`v0.12.1+v0.32.2`）が生成する UniFFI C# バインディング（コミットしない）
+  - `Generated/`: `uniffi-bindgen-cs` が生成する UniFFI C# バインディング（コミットしない）
   - `ScrovaService`: 再生スナップショットの投入、Now Playing 更新、Last.fm Desktop 認証のポーリング、
     Scrobble 直後・5 分周期・ネットワーク復帰時の `flush`、失敗分リトライ（`retry_failed`）を束ねる
   - `DpapiSessionStore`: Session Key を `ProtectedData`（`DataProtectionScope.CurrentUser`）で暗号化して
@@ -98,9 +98,10 @@ XAML は `x:Uid`、コードは `Localized` から参照する。日本語は ma
 ## Rust バインディング生成
 
 バインディングは Apple / Android と同じくコミットせず、ビルド前に生成します。
-ジェネレーターには `uniffi-bindgen-cs`（`v0.12.1+v0.32.2`）を `target/tools/` にローカル固定インストールして使います。
+ジェネレーターには `uniffi-bindgen-cs` を `target/tools/` にローカル固定インストールして使います。
+版は `scripts/uniffi-bindgen-cs-version.txt` で決めます。
 
-Windows（`scrova_ffi.dll` のビルドと C# バインディング生成をまとめて実行）:
+Windows（`scrova_ffi.dll` のビルドと C# バインディング生成をまとめて実行。ARM64 の PC でも既定は x64）:
 
 ```powershell
 # Debug（既定ターゲット: x86_64-pc-windows-msvc）
@@ -111,7 +112,7 @@ Windows（`scrova_ffi.dll` のビルドと C# バインディング生成をま�
 .\scripts\build-windows-bindings.ps1 -Debug -Target aarch64-pc-windows-msvc
 ```
 
-macOS / Linux（`Scrova.Core.Tests` 用にホスト cdylib とバインディングを生成）:
+macOS / Linux（`Scrova.Core.Tests` 用に、実行中のホスト向けの cdylib とバインディングを生成）:
 
 ```sh
 direnv exec . scripts/build-windows-bindings.sh --debug

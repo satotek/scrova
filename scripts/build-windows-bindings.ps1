@@ -2,6 +2,11 @@
 <#
 .SYNOPSIS
 Builds scrova_ffi.dll and generates UniFFI C# bindings for apps/windows/Scrova.Core.
+.DESCRIPTION
+Builds for x64 unless -Target says otherwise, because Scrova.csproj defaults to x64 even on an
+ARM64 PC. build-windows-bindings.sh builds for the host instead: it only serves the tests.
+.PARAMETER Target
+Rust target triple of the DLL. The app looks for it under target\<triple>.
 .EXAMPLE
 .\scripts\build-windows-bindings.ps1 -Debug
 .\scripts\build-windows-bindings.ps1 -Target aarch64-pc-windows-msvc
@@ -17,9 +22,10 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Push-Location $Root
 try {
-    $Profile = if ($Debug) { "debug" } else { "release" }
+    $CargoProfile = if ($Debug) { "debug" } else { "release" }
     $BindgenRepo = "https://github.com/NordSecurity/uniffi-bindgen-cs"
-    $BindgenTag = "v0.12.1+v0.32.2"
+    # Shared with build-windows-bindings.sh, so both generate from the same version.
+    $BindgenTag = (Get-Content -Raw (Join-Path $PSScriptRoot "uniffi-bindgen-cs-version.txt")).Trim()
     $ToolsDir = Join-Path $Root "target\tools"
     $Bindgen = Join-Path $ToolsDir "bin\uniffi-bindgen-cs.exe"
     $Stamp = Join-Path $ToolsDir ".uniffi-bindgen-cs-tag"
@@ -45,7 +51,7 @@ try {
     cargo @CargoArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    $LibPath = Join-Path $Root "target\$Target\$Profile\scrova_ffi.dll"
+    $LibPath = Join-Path $Root "target\$Target\$CargoProfile\scrova_ffi.dll"
     if (-not (Test-Path $LibPath)) {
         throw "missing $LibPath"
     }

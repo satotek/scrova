@@ -78,7 +78,7 @@ iOS はその直後に着手し、Android / Windows は FFI 境界を壊さな�
 - [x] Rust FFI の Windows ビルド（`x86_64-pc-windows-msvc`）
 - [x] WinUI 3 の最小雛形（unpackaged、.NET 10、Windows App SDK）
 - [x] カバーアート表示、設定ウィンドウ、タイトルバーのテーマ追従
-- [x] C# バインディング: `uniffi-bindgen-cs` v0.12.1+v0.32.2（library mode、`scripts/build-windows-bindings.{sh,ps1}`）
+- [x] C# バインディング: `uniffi-bindgen-cs`（版は `scripts/uniffi-bindgen-cs-version.txt`、library mode、`scripts/build-windows-bindings.{sh,ps1}`）
 - [x] `Scrova.Core`（WinUI 非依存の net10.0）と、macOS 上で Rust コアに対して回る `Scrova.Core.Tests`
 - [x] `GlobalSystemMediaTransportControlsSessionManager` → `Scrova.Core` への接続
   - [x] メディア プレーヤーでの再生表示（曲名・アーティスト・Scrobble までの残り時間）
